@@ -99,7 +99,9 @@ constexpr inline bool is_valid_unicode_scalar(uint32_t cp) noexcept {
 // RFC limits are not applied. The encoder is O(n log n) (PUNY-yndiwtxb). See punycoder_domain.cpp and
 // punycoder_algorithm.cpp. host_normalize() also caps the A-labels it emits
 // at this length, so its output always normalizes again (PUNY-pcjmitrh; see
-// punycoder_normalize.cpp).
+// punycoder_normalize.cpp). The domain layer caps both the U-label it is given
+// and the A-label it encodes, so puny_decode() accepts whatever puny_encode()
+// emits (PUNY-rsnffxky).
 constexpr std::size_t kMaxLabelLength = 1024;
 
 bool starts_with_xn_prefix(const std::string& label);

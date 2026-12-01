@@ -25,7 +25,9 @@ representation: the raw RFC 3492 Bootstring transform wrapped in the RFC
 5890/5891 A-label framing, plus letter-digit-hyphen and leading/trailing
 hyphen checks per label. DNS host length limits are intentionally not
 applied by this raw codec; use \code{\link[=validate_domain]{validate_domain()}} or \code{\link[=host_normalize]{host_normalize()}}
-when you need DNS host validation.
+when you need DNS host validation. A label longer than 1024 octets, as given
+or once encoded, is still rejected: 1024 is the longest label
+\code{\link[=puny_decode]{puny_decode()}} accepts, so every result decodes again.
 }
 \details{
 This is a \strong{low-level ASCII-Compatible Encoding helper, not an IDNA
