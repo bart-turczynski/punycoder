@@ -39,7 +39,9 @@ A-label must be 1-63 octets and the whole host <= 253, so an empty label
 is rejected; the single trailing root dot (\code{"example.com."}) is the one
 exception. \code{FALSE} drops these checks, as UTS #46 section 4.2 step 4 does
 when \code{VerifyDnsLength} is false: over-long labels and hosts convert, and
-empty labels are kept wherever they sit (\code{"a..b"}, \code{".a"}, \code{"a.."}). The
+empty labels are kept wherever they sit (\code{"a..b"}, \code{".a"}, \code{"a.."}). An
+A-label longer than 1024 octets, the longest one this function decodes,
+still gives \code{NA}, so every result normalizes to itself. The
 empty string and \code{"."} then convert to themselves, matching the
 IdnaTestV2 rows for them, whose only errors are the \code{VerifyDnsLength} ones.}
 

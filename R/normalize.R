@@ -55,7 +55,9 @@
 #'   is rejected; the single trailing root dot (`"example.com."`) is the one
 #'   exception. `FALSE` drops these checks, as UTS #46 section 4.2 step 4 does
 #'   when `VerifyDnsLength` is false: over-long labels and hosts convert, and
-#'   empty labels are kept wherever they sit (`"a..b"`, `".a"`, `"a.."`). The
+#'   empty labels are kept wherever they sit (`"a..b"`, `".a"`, `"a.."`). An
+#'   A-label longer than 1024 octets, the longest one this function decodes,
+#'   still gives `NA`, so every result normalizes to itself. The
 #'   empty string and `"."` then convert to themselves, matching the
 #'   IdnaTestV2 rows for them, whose only errors are the `VerifyDnsLength` ones.
 #' @param unicode_version Character scalar naming a Unicode table set this build

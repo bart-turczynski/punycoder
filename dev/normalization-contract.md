@@ -143,7 +143,10 @@ because the relaxed tokens are built on the same base (ADR-018). `-v4` denotes
 `-v3` plus non-LDH ASCII kept in an `xn--` label's basic code points under
 `use_std3 = FALSE` (PUNY-nqbqcgow). `-v3` had already shipped from `main`
 through r-universe, so keys built with it exist, and this change takes a new
-token rather than a second meaning for `-v3`.
+token rather than a second meaning for `-v3`. `-v4` also caps an encoded
+A-label at 1024 octets under `verify_dns_length = FALSE` (section 4, step 5;
+PUNY-pcjmitrh); `-v4` was unreleased when that cap landed, so it takes no
+further token.
 
 ## 4. Algorithm (normative, per element)
 
@@ -173,7 +176,9 @@ For each non-`NA` element of `x`:
 5. **Length verification** (`VerifyDnsLength`, UTS #46 §4.2 step 4): each
    A-label 1–63 octets, so an empty label is rejected here; total joined length
    ≤ 253 octets. Violation → `NA`. With `verify_dns_length = FALSE` this step is
-   skipped.
+   skipped, except that an A-label encoded in step 4 that exceeds 1024 octets
+   → `NA`. 1024 is the longest `xn--` label step 3d decodes, so every output
+   normalizes to itself (PUNY-pcjmitrh).
 6. **Reassemble** labels with `.`; if "had root dot" was recorded, append one
    `.`. The result is all-lowercase ASCII.
 

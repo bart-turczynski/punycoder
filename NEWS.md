@@ -22,6 +22,8 @@
 
 * Punycode-encoding a label with many distinct non-ASCII characters now runs in near-linear rather than quadratic time, notably in `host_normalize(verify_dns_length = FALSE)`; results are unchanged (`PUNY-yndiwtxb`).
 
+* `host_normalize(verify_dns_length = FALSE)` now returns `NA` for an A-label over 1024 octets, which it could not normalize again; part of the `-v4` profile (`PUNY-pcjmitrh`).
+
 ## Documentation
 
 * New `vignette("comparison")` compares punycoder with other Punycode libraries (`SEOR-kqmqosji`).

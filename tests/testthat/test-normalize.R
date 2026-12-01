@@ -413,6 +413,33 @@ test_that("verify_dns_length = FALSE keeps empty labels (UTS #46 4.2 step 4)", {
   )
 })
 
+test_that("verify_dns_length = FALSE caps A-labels at 1024 octets", {
+  # PUNY-pcjmitrh. The decoder refuses an xn-- label over 1024 octets, so an
+  # encoder output past that length came back NA when normalized again. The
+  # encode side now applies the same cap. U+00E9 then 1015 "a" encodes to
+  # exactly 1024 octets; one more "a" encodes to 1025.
+  relaxed <- function(x) host_normalize(x, verify_dns_length = FALSE)
+  at_cap <- paste0("é", strrep("a", 1015L))
+  over_cap <- paste0("é", strrep("a", 1016L))
+
+  first <- relaxed(at_cap)
+  expect_identical(nchar(first), 1024L)
+  expect_identical(relaxed(first), first)
+  expect_identical(relaxed(paste0(first, ".example")), paste0(first, ".example"))
+
+  # Over the cap the first pass is NA, so a second pass has nothing to undo.
+  expect_identical(relaxed(over_cap), NA_character_)
+  expect_identical(relaxed(relaxed(over_cap)), relaxed(over_cap))
+  # More than 1020 code points cannot encode to 1024 octets (>= 4 + n).
+  expect_identical(relaxed(paste0("é", strrep("a", 1020L))), NA_character_)
+  # One label over the cap makes the whole host NA.
+  expect_identical(relaxed(paste0(over_cap, ".example")), NA_character_)
+
+  # An ASCII label is not encoded, so it is not capped, and stays idempotent.
+  ascii <- strrep("a", 2000L)
+  expect_identical(relaxed(ascii), ascii)
+})
+
 test_that("use_std3 = FALSE keeps non-LDH ASCII in an xn-- basic part", {
   # IdnaTestV2 rows whose only toASCII error is U1 (V3 too for the last two):
   # the literal basic part of an xn-- label holds "," or "?", and toAsciiN is
