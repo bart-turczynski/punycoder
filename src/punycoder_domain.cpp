@@ -142,8 +142,11 @@ void plan_label_transform(
     // Cap the output too, so every A-label emitted here decodes again
     // (PUNY-rsnffxky, as finalize_label does for host_normalize() in
     // PUNY-pcjmitrh). The input cap already bounds the encoder's work, so no
-    // pre-encode bound is needed.
-    if (encoded.size() > kMaxLabelLength) {
+    // pre-encode bound is needed. Only an emitted A-label is capped: strict
+    // decode and validation also encode a non-ASCII label, as a check, and
+    // must accept that U-label as before.
+    if (transform == DomainTransform::encode &&
+        encoded.size() > kMaxLabelLength) {
         throw_error(ErrorCode::label_length_limit);
     }
     if (transform == DomainTransform::encode) {

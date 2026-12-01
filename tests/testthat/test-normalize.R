@@ -442,10 +442,11 @@ test_that("verify_dns_length = FALSE caps A-labels at 1024 octets", {
   # The decoder's own cap: an xn-- input over 1024 octets is NA, even the
   # canonical 1025-octet A-label of over_cap, which every other check would
   # accept. puny_encode() no longer emits it (PUNY-rsnffxky), so it is spelled
-  # out; at_cap's A-label ends in "-9c1g" instead.
-  over_alabel <- paste0("xn--", strrep("a", 1016L), "-9f1g")
-  expect_identical(nchar(over_alabel), 1025L)
-  expect_identical(sub(".*-", "", first), "9c1g")
+  # out from at_cap's: one more basic "a", and the delta suffix "-9c1g" becomes
+  # "-9f1g". Both were checked against Python's RFC 3492 "punycode" codec.
+  expect_identical(first, paste0("xn--", strrep("a", 1015L), "-9c1g"))
+  over_alabel <- paste0(sub("-9c1g$", "", first), "a-9f1g")
+  expect_identical(over_alabel, paste0("xn--", strrep("a", 1016L), "-9f1g"))
   expect_identical(relaxed(over_alabel), NA_character_)
 
   # An ASCII label is not encoded, so it is not capped, and stays idempotent.

@@ -120,6 +120,12 @@ test_that("puny_encode() caps its A-labels at the decoder's 1024 octets", {
     puny_encode, paste0("a.", over_cap), "exceeds maximum supported length"
   )
 
+  # Strict decode also encodes a non-ASCII label, as a check, but emits the
+  # U-label, so the cap does not apply: both modes pass it through unchanged.
+  for (strict in c(TRUE, FALSE)) {
+    expect_identical(puny_decode(over_cap, strict = strict), over_cap)
+  }
+
   # Spread-out code points before basic ones: a 1024-byte U-label whose
   # A-label would be 1200 octets.
   spread <- paste0(intToUtf8(0x10000 + 4111L * 0:199), strrep("a", 224L))
