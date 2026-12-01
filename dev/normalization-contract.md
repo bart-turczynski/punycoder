@@ -87,7 +87,7 @@ host_normalize(x, check_hyphens = TRUE, use_std3 = TRUE, verify_dns_length = TRU
   `NA_character_` (missing, not invalid).
 - `check_hyphens`, `use_std3`, `verify_dns_length`: logical scalars, the three
   UTS #46 processing flags exposed as knobs. Each defaults to `TRUE` (the full
-  `uts46-nontransitional-std3-v4` profile); each may be relaxed independently.
+  `uts46-nontransitional-std3-v5` profile); each may be relaxed independently.
   Behavior must **not** read the process-wide `punycoder.strict` option
   (PRD §4). `CheckBidi` and `CheckJoiners` always apply and are **not** knobs.
   These are UTS #46 parameters, not a browser mode: full WHATWG host policy
@@ -118,7 +118,7 @@ The profile is **UTS-46** with these parameters, fixed for the current revision:
 | `CheckJoiners` | `true` |
 | `VerifyDnsLength` | `true` (label 1–63 octets; total ≤ 253, excluding the root dot) |
 
-`normalization_profile = "uts46-nontransitional-std3-v4"`. The `-vN` suffix is a
+`normalization_profile = "uts46-nontransitional-std3-v5"`. The `-vN` suffix is a
 profile revision: any change to the parameters above, to the accept/reject or
 output of the algorithm in section 4, **or to the pinned Unicode version**,
 increments it.
@@ -143,7 +143,10 @@ because the relaxed tokens are built on the same base (ADR-018). `-v4` denotes
 `-v3` plus non-LDH ASCII kept in an `xn--` label's basic code points under
 `use_std3 = FALSE` (PUNY-nqbqcgow). `-v3` had already shipped from `main`
 through r-universe, so keys built with it exist, and this change takes a new
-token rather than a second meaning for `-v3`.
+token rather than a second meaning for `-v3`. `-v5` denotes `-v4` plus an
+encoded A-label capped at 1024 octets under `verify_dns_length = FALSE`
+(section 4, step 5; PUNY-pcjmitrh). `-v4` had shipped from `main` through
+r-universe on the same ground, so the cap takes a new token too.
 
 ## 4. Algorithm (normative, per element)
 
@@ -173,7 +176,9 @@ For each non-`NA` element of `x`:
 5. **Length verification** (`VerifyDnsLength`, UTS #46 §4.2 step 4): each
    A-label 1–63 octets, so an empty label is rejected here; total joined length
    ≤ 253 octets. Violation → `NA`. With `verify_dns_length = FALSE` this step is
-   skipped.
+   skipped, except that an A-label encoded in step 4 that exceeds 1024 octets
+   → `NA`. 1024 is the longest `xn--` label step 3d decodes, so every output
+   normalizes to itself (PUNY-pcjmitrh).
 6. **Reassemble** labels with `.`; if "had root dot" was recorded, append one
    `.`. The result is all-lowercase ASCII.
 
@@ -247,7 +252,7 @@ Returns a one-row base `data.frame` (stable column names and types):
 
 | Column | Type | Meaning |
 |---|---|---|
-| `profile` | character | `"uts46-nontransitional-std3-v4"` |
+| `profile` | character | `"uts46-nontransitional-std3-v5"` |
 | `unicode_version` | character | the data version this call used; the pinned default is `"17.0.0"` |
 | `idna` | character | `"uts46"` |
 | `transitional` | logical | `FALSE` |

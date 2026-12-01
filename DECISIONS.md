@@ -744,3 +744,20 @@ default results do not. `pslr` rebuilds its index once on the mismatch and
 gets the §8 compatibility review. `rurl`'s pin test accepts `-v2` or `-v3` for
 punycoder above 1.3.0 (RURL-tsmevksk), so either answer passes its
 reverse-dependency check.
+
+**Amendment (PUNY-pcjmitrh, owner, 2026-12-01).** Under
+`verify_dns_length = FALSE` the encoder now rejects a label whose A-label would
+exceed the decoder's 1024-octet `kMaxLabelLength`. Before, such a label
+converted and its output came back `NA` when normalized again, so
+`host_normalize()` was not idempotent. This is a relaxed-path accept/reject
+change, so this ADR requires a revision: `-v4` → `-v5`. Riding `-v4`
+(PUNY-nqbqcgow) was considered and rejected: `-v4` has been on `main` since
+2026-11-17 (7776b97) and built by r-universe, the same ground on which the
+contract counts `-v3` as shipped. Relaxing the decoder cap instead was
+rejected: it is the guard that keeps oversized input away from the quadratic
+reference decoder. Consequences: `rurl`'s token test pinned the literal `-v4`
+and is fixed first (RURL-jvhrzwvx); `pslr` needs no change, since it rebuilds
+its index on any profile mismatch (PSLR-citqjesa). The development version
+stays 1.3.0.9000 across `-v3`, `-v4` and `-v5`, because the host gates treat
+only `*.9000` as a development version; the release's version bump covers
+contract §8.

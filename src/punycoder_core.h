@@ -97,7 +97,9 @@ constexpr inline bool is_valid_unicode_scalar(uint32_t cp) noexcept {
 // input from driving the O(n^2) reference decoder into quadratic-time /
 // unbounded-allocation territory on the non-strict path, where the precise
 // RFC limits are not applied. The encoder is O(n log n) (PUNY-yndiwtxb). See punycoder_domain.cpp and
-// punycoder_algorithm.cpp.
+// punycoder_algorithm.cpp. host_normalize() also caps the A-labels it emits
+// at this length, so its output always normalizes again (PUNY-pcjmitrh; see
+// punycoder_normalize.cpp).
 constexpr std::size_t kMaxLabelLength = 1024;
 
 bool starts_with_xn_prefix(const std::string& label);

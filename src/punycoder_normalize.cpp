@@ -43,6 +43,10 @@ constexpr std::size_t kAcePrefixOctets = 4;  // "xn--"
 //   separating dots are exactly the mapped, NFC code points,
 //   so a host with more than 253 of those cannot join to 253 octets or fewer.
 //   The root dot is stripped before that count and is not part of the total.
+//
+// The label bound also serves the kMaxLabelLength cap that applies with
+// VerifyDnsLength off (finalize_label): a non-ASCII label of more than
+// 1024 - 4 = 1020 code points cannot encode to 1024 octets or fewer.
 
 // One label resolved to its U-label code points. A-labels are Punycode-decoded
 // up front so CheckBidi (a whole-domain property) can see every label's
@@ -365,6 +369,16 @@ struct Normalizer {
             return false;
         }
 
+        // The decoder's kMaxLabelLength cap, applied on the encode side whatever
+        // VerifyDnsLength says, so an A-label emitted here always decodes when
+        // normalized again and host_normalize() stays idempotent (PUNY-pcjmitrh).
+        // The same >= 4 + n bound rejects most over-long labels before encoding.
+        if (work.cps.size() > kMaxLabelLength - kAcePrefixOctets &&
+            std::any_of(work.cps.begin(), work.cps.end(),
+                        [](uint32_t cp) { return cp >= 0x80; })) {
+            return false;
+        }
+
         const std::string utf8 = codepoints_to_utf8(work.cps);
         if (has_non_ascii(utf8)) {
             try {
@@ -372,6 +386,7 @@ struct Normalizer {
             } catch (const PunycoderError&) {  // # nocov
                 return false;  // # nocov (already-validated label cannot fail encode)
             }
+            if (out.size() > kMaxLabelLength) return false;
         } else {
             out = utf8;  // ASCII label, already lowercased by mapping
         }

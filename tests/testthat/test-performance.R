@@ -224,36 +224,58 @@ test_that("an over-long non-ASCII label is rejected in linear time", {
   )
 })
 
-test_that("an over-long non-ASCII label encodes in O(n log n) time", {
+test_that("an over-long label is rejected in linear time, DNS check off", {
   skip_on_cran()
 
-  # PUNY-yndiwtxb. With verify_dns_length = FALSE no length check rejects the
-  # label, so the encoder itself must be sub-quadratic. The RFC 3492 loop it
-  # replaced cost O(n * distinct non-basic code points): 1.7 s on an -O2
-  # build for this 32,000-code-point label, every code point distinct. Same
-  # inputs as the rejection test above, so a quadratic encoder again makes
-  # the long label's cost per character 16x the short one's.
+  # PUNY-yndiwtxb made the encoder O(n log n): with verify_dns_length = FALSE
+  # nothing rejected this label, and the RFC 3492 loop it replaced took 1.7 s
+  # on an -O2 build to encode it into a 96,992-octet A-label. PUNY-pcjmitrh
+  # then capped that path at the decoder's 1024 octets, so the label is NA,
+  # rejected before encoding. Same inputs as the rejection test above; the
+  # encoder's output stays pinned up to the cap in test-backends.R.
   cjk <- c(0xAC00 + 0:11171, 0x4E00 + 0:20827) # Hangul syllables, then CJK
   short <- intToUtf8(cjk[seq(1L, 32000L, by = 16L)])
   long <- intToUtf8(cjk[seq_len(32000L)])
-  encode <- function(x) host_normalize(x, verify_dns_length = FALSE)
+  relaxed <- function(x) host_normalize(x, verify_dns_length = FALSE)
 
-  # The result is unchanged: recorded from the quadratic loop.
-  out <- encode(long)
-  expect_identical(nchar(out), 96992L)
-  path <- tempfile()
-  on.exit(unlink(path))
-  writeBin(charToRaw(out), path)
-  expect_identical(
-    unname(tools::md5sum(path)), "8f555e112d7a19dcc28625b9dc5eb6cb"
-  )
+  expect_identical(relaxed(long), NA_character_)
 
   # Loose absolute bound, as above. Not a benchmark.
-  elapsed <- system.time(encode(long))[["elapsed"]]
+  elapsed <- system.time(relaxed(long))[["elapsed"]]
   expect_lt(elapsed, 0.5)
 
   expect_cost_per_char_stable(
-    encode, short, long, copies = 16L, long_copies = 1L
+    relaxed, short, long, copies = 16L, long_copies = 1L
+  )
+})
+
+test_that("a label over 1020 code points is rejected before encoding", {
+  skip_on_cran()
+
+  # PUNY-pcjmitrh. With verify_dns_length = FALSE an encoded label must fit
+  # the decoder's 1024 octets, and it is at least 4 + n octets, so a
+  # non-ASCII label of more than 1020 code points is rejected without being
+  # encoded. The long label is 32,000 distinct code points from Hangul and
+  # CJK Extension B in scrambled order, which makes encoding dear per
+  # character (wide deltas, a large sort); the short one is 100, which
+  # encodes. Rejecting the long label costs about 0.4 of the short one's per
+  # character; with the bound removed, so that the encoder runs and only its
+  # output is rejected, it costs about 1.45. Both hold at -O0 and at -O2. So
+  # the tolerance is 1, as in the 59-code-point test below.
+  relaxed <- function(x) host_normalize(x, verify_dns_length = FALSE)
+  wide <- c(0xAC00 + 0:11171, 0x20000 + 0:20827) # Hangul, then CJK Ext. B
+  scramble <- ((seq_len(32000L) - 1L) * 7919L) %% 32000L + 1L # 7919 is prime
+  short <- intToUtf8(wide[seq_len(100L)])
+  long <- intToUtf8(wide[scramble])
+  expect_identical(nchar(long), 32000L)
+
+  expect_false(is.na(relaxed(short)))
+  expect_identical(relaxed(long), NA_character_)
+
+  # 320 short labels against one long one: 32,000 characters each.
+  expect_cost_per_char_stable(
+    relaxed, short, long, tolerance = 1,
+    copies = 320L, long_copies = 1L
   )
 })
 

@@ -413,6 +413,44 @@ test_that("verify_dns_length = FALSE keeps empty labels (UTS #46 4.2 step 4)", {
   )
 })
 
+test_that("verify_dns_length = FALSE caps A-labels at 1024 octets", {
+  # PUNY-pcjmitrh. The decoder refuses an xn-- label over 1024 octets, so an
+  # encoder output past that length came back NA when normalized again. The
+  # encode side now applies the same cap. U+00E9 then 1015 "a" encodes to
+  # exactly 1024 octets; one more "a" encodes to 1025.
+  relaxed <- function(x) host_normalize(x, verify_dns_length = FALSE)
+  at_cap <- paste0("é", strrep("a", 1015L))
+  over_cap <- paste0("é", strrep("a", 1016L))
+
+  first <- relaxed(at_cap)
+  expect_identical(nchar(first), 1024L)
+  expect_identical(relaxed(first), first)
+  host <- paste0(first, ".example")
+  expect_identical(relaxed(host), host)
+
+  # Over the cap the first pass is NA, so a second pass has nothing to undo.
+  # over_cap is 1017 code points, within the 1020 that may encode to 1024
+  # octets, so the check on the encoder's output is what rejects it.
+  expect_identical(relaxed(over_cap), NA_character_)
+  expect_identical(relaxed(relaxed(over_cap)), relaxed(over_cap))
+  # Past 1020 code points the >= 4 + n bound rejects a label before encoding;
+  # test-performance.R pins that it never reaches the encoder.
+  expect_identical(relaxed(paste0("é", strrep("a", 1020L))), NA_character_)
+  # One label over the cap makes the whole host NA.
+  expect_identical(relaxed(paste0(over_cap, ".example")), NA_character_)
+
+  # The decoder's own cap: an xn-- input over 1024 octets is NA, even the
+  # canonical 1025-octet A-label puny_encode() makes from over_cap, which
+  # every other check would accept.
+  over_alabel <- puny_encode(over_cap)
+  expect_identical(nchar(over_alabel), 1025L)
+  expect_identical(relaxed(over_alabel), NA_character_)
+
+  # An ASCII label is not encoded, so it is not capped, and stays idempotent.
+  ascii <- strrep("a", 2000L)
+  expect_identical(relaxed(ascii), ascii)
+})
+
 test_that("use_std3 = FALSE keeps non-LDH ASCII in an xn-- basic part", {
   # IdnaTestV2 rows whose only toASCII error is U1 (V3 too for the last two):
   # the literal basic part of an xn-- label holds "," or "?", and toAsciiN is
@@ -549,7 +587,7 @@ test_that("normalization_profile_info reports the ratified profile identity", {
     "check_hyphens", "check_bidi", "check_joiners", "verify_dns_length",
     "backend"
   ))
-  expect_identical(info$profile, "uts46-nontransitional-std3-v4")
+  expect_identical(info$profile, "uts46-nontransitional-std3-v5")
   # Hardcoded on purpose: the pin is profile identity, so moving it must be a
   # deliberate edit here and in dev/normalization-contract.md, never something a
   # newly compiled-in table set can do on its own (ADR-016, ADR-017).
@@ -586,28 +624,28 @@ test_that("profile token is stable for defaults, distinct per flag set", {
   # default-relative, so leaving it at -v1 would have let one string denote two
   # different normalizations across that release.
   expect_identical(
-    normalization_profile_info()$profile, "uts46-nontransitional-std3-v4"
+    normalization_profile_info()$profile, "uts46-nontransitional-std3-v5"
   )
 
   # Any deviation appends a deterministic, fixed-order tag.
   expect_identical(
     normalization_profile_info(check_hyphens = FALSE)$profile,
-    "uts46-nontransitional-std3-v4+no-check-hyphens"
+    "uts46-nontransitional-std3-v5+no-check-hyphens"
   )
   expect_identical(
     normalization_profile_info(use_std3 = FALSE)$profile,
-    "uts46-nontransitional-std3-v4+no-std3"
+    "uts46-nontransitional-std3-v5+no-std3"
   )
   expect_identical(
     normalization_profile_info(verify_dns_length = FALSE)$profile,
-    "uts46-nontransitional-std3-v4+no-verify-dns-length"
+    "uts46-nontransitional-std3-v5+no-verify-dns-length"
   )
   expect_identical(
     normalization_profile_info(
       check_hyphens = FALSE, use_std3 = FALSE, verify_dns_length = FALSE
     )$profile,
     paste0(
-      "uts46-nontransitional-std3-v4",
+      "uts46-nontransitional-std3-v5",
       "+no-check-hyphens+no-std3+no-verify-dns-length"
     )
   )
