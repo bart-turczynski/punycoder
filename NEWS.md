@@ -20,9 +20,9 @@
 
 * Under `verify_dns_length = TRUE`, `host_normalize()` returns `NA` at once for a label or host too long for DNS, without Punycode-encoding it first; results are unchanged (`PUNY-ttjakmgu`).
 
-* Punycode-encoding a label with many distinct non-ASCII characters now runs in near-linear rather than quadratic time, notably in `host_normalize(verify_dns_length = FALSE)`; results are unchanged (`PUNY-yndiwtxb`).
+* Punycode-encoding a label with many distinct non-ASCII characters now runs in near-linear rather than quadratic time; results are unchanged (`PUNY-yndiwtxb`).
 
-* `host_normalize(verify_dns_length = FALSE)` now returns `NA` for an A-label over 1024 octets, which it could not normalize again; part of the `-v4` profile (`PUNY-pcjmitrh`).
+* `host_normalize(verify_dns_length = FALSE)` now returns `NA` for a label whose A-label would exceed 1024 octets, which it could not normalize again; part of the `-v4` profile (`PUNY-pcjmitrh`).
 
 ## Documentation
 

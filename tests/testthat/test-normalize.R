@@ -425,15 +425,28 @@ test_that("verify_dns_length = FALSE caps A-labels at 1024 octets", {
   first <- relaxed(at_cap)
   expect_identical(nchar(first), 1024L)
   expect_identical(relaxed(first), first)
-  expect_identical(relaxed(paste0(first, ".example")), paste0(first, ".example"))
+  host <- paste0(first, ".example")
+  expect_identical(relaxed(host), host)
 
   # Over the cap the first pass is NA, so a second pass has nothing to undo.
+  # over_cap is 1017 code points, within the 1020 that may encode to 1024
+  # octets, so the check on the encoder's output is what rejects it.
   expect_identical(relaxed(over_cap), NA_character_)
   expect_identical(relaxed(relaxed(over_cap)), relaxed(over_cap))
-  # More than 1020 code points cannot encode to 1024 octets (>= 4 + n).
+  # Past 1020 code points the >= 4 + n bound rejects a label before encoding;
+  # test-performance.R pins that it never reaches the encoder.
   expect_identical(relaxed(paste0("é", strrep("a", 1020L))), NA_character_)
   # One label over the cap makes the whole host NA.
   expect_identical(relaxed(paste0(over_cap, ".example")), NA_character_)
+
+  # The decoder's own cap: an xn-- input over 1024 octets is NA, even the
+  # canonical 1025-octet A-label puny_encode() makes from over_cap.
+  expect_identical(
+    relaxed(paste0("xn--", strrep("a", 1021L))), NA_character_
+  )
+  over_alabel <- puny_encode(over_cap)
+  expect_identical(nchar(over_alabel), 1025L)
+  expect_identical(relaxed(over_alabel), NA_character_)
 
   # An ASCII label is not encoded, so it is not capped, and stays idempotent.
   ascii <- strrep("a", 2000L)

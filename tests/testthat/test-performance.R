@@ -224,7 +224,7 @@ test_that("an over-long non-ASCII label is rejected in linear time", {
   )
 })
 
-test_that("an over-long non-ASCII label is rejected in linear time without the DNS check", {
+test_that("an over-long label is rejected in linear time, DNS check off", {
   skip_on_cran()
 
   # PUNY-yndiwtxb made the encoder O(n log n): with verify_dns_length = FALSE
@@ -249,28 +249,33 @@ test_that("an over-long non-ASCII label is rejected in linear time without the D
   )
 })
 
-test_that("a non-ASCII label over 1020 code points is rejected before encoding", {
+test_that("a label over 1020 code points is rejected before encoding", {
   skip_on_cran()
 
   # PUNY-pcjmitrh. With verify_dns_length = FALSE an encoded label must fit
   # the decoder's 1024 octets, and it is at least 4 + n octets, so a
   # non-ASCII label of more than 1020 code points is rejected without being
-  # encoded. The long label is 1,100 distinct code points; the short one is
-  # 500, which encodes to 982 octets. Rejecting the long label costs about
-  # 0.4 of the short one's per character at -O0; encoding it too would cost
-  # more. So the tolerance is 1, as in the 59-code-point test below.
+  # encoded. The long label is 32,000 distinct code points in scrambled
+  # order, which makes encoding dear per character (wide deltas, a large
+  # sort); the short one is 100, which encodes. At -O0 rejecting the long
+  # label costs about 0.36 of the short one's per character; with the bound
+  # removed, so that the encoder runs and only its output is rejected, it
+  # costs about 1.67. So the tolerance is 1, as in the 59-code-point test
+  # below, and it sits well clear of both.
   relaxed <- function(x) host_normalize(x, verify_dns_length = FALSE)
-  hangul <- intToUtf8(0xAC00 + 0:1099, multiple = TRUE)
-  short <- paste(hangul[1:500], collapse = "")
-  long <- paste(hangul, collapse = "")
+  cjk <- c(0xAC00 + 0:11171, 0x4E00 + 0:20827) # Hangul syllables, then CJK
+  scramble <- ((seq_len(32000L) - 1L) * 7919L) %% 32000L + 1L # 7919 is prime
+  short <- intToUtf8(cjk[seq_len(100L)])
+  long <- intToUtf8(cjk[scramble])
+  expect_identical(nchar(long), 32000L)
 
-  expect_identical(nchar(relaxed(short)), 982L)
+  expect_false(is.na(relaxed(short)))
   expect_identical(relaxed(long), NA_character_)
 
-  # 220 short labels against 100 long ones: 110,000 characters each.
+  # 320 short labels against one long one: 32,000 characters each.
   expect_cost_per_char_stable(
     relaxed, short, long, tolerance = 1,
-    copies = 220L, long_copies = 100L
+    copies = 320L, long_copies = 1L
   )
 })
 
