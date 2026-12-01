@@ -24,6 +24,8 @@
 
 * Punycode-encoding a label with many distinct non-ASCII characters now runs in near-linear rather than quadratic time; results are unchanged (`PUNY-yndiwtxb`).
 
+* `puny_encode()` no longer emits an A-label over 1024 octets, which `puny_decode()` refuses; it returns `NA`, or errors under `strict = TRUE` (`PUNY-rsnffxky`).
+
 ## Documentation
 
 * New `vignette("comparison")` compares punycoder with other Punycode libraries (`SEOR-kqmqosji`).

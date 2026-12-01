@@ -5,7 +5,9 @@
 #' 5890/5891 A-label framing, plus letter-digit-hyphen and leading/trailing
 #' hyphen checks per label. DNS host length limits are intentionally not
 #' applied by this raw codec; use [validate_domain()] or [host_normalize()]
-#' when you need DNS host validation.
+#' when you need DNS host validation. A label longer than 1024 octets, as given
+#' or once encoded, is still rejected: 1024 is the longest label
+#' [puny_decode()] accepts, so every result decodes again.
 #'
 #' This is a **low-level ASCII-Compatible Encoding helper, not an IDNA
 #' normalization API.** It does *not* apply Unicode NFC, UTS #46 mapping,

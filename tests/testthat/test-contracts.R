@@ -94,6 +94,47 @@ test_that("oversized labels are bounded in both strict and non-strict mode", {
   expect_true(is.na(puny_encode(oversized_unicode, strict = FALSE)))
 })
 
+test_that("puny_encode() caps its A-labels at the decoder's 1024 octets", {
+  # PUNY-rsnffxky. The input cap bounds the U-label at 1024 bytes, not the
+  # A-label: a label within it could encode to more, which puny_decode() then
+  # refused. The encoder now applies the same cap to its output.
+  # U+00E9 then 1015 "a" encodes to exactly 1024 octets; one more "a" to 1025.
+  at_cap <- paste0("é", strrep("a", 1015L))
+  over_cap <- paste0("é", strrep("a", 1016L))
+
+  for (strict in c(TRUE, FALSE)) {
+    encoded <- puny_encode(paste0(at_cap, ".example"), strict = strict)
+    expect_identical(nchar(sub("\\..*", "", encoded)), 1024L)
+    expect_identical(
+      puny_decode(encoded, strict = strict), paste0(at_cap, ".example")
+    )
+  }
+
+  # The input is 1018 bytes, inside the input cap, so only the check on the
+  # encoder's output rejects it.
+  expect_lt(nchar(over_cap, type = "bytes"), 1024L)
+  expect_strict_contract(
+    puny_encode, over_cap, "exceeds maximum supported length"
+  )
+  expect_strict_contract(
+    puny_encode, paste0("a.", over_cap), "exceeds maximum supported length"
+  )
+
+  # Strict decode also encodes a non-ASCII label, as a check, but emits the
+  # U-label, so the cap does not apply: both modes pass it through unchanged.
+  for (strict in c(TRUE, FALSE)) {
+    expect_identical(puny_decode(over_cap, strict = strict), over_cap)
+  }
+
+  # Spread-out code points before basic ones: a 1024-byte U-label whose
+  # A-label would be 1200 octets.
+  spread <- paste0(intToUtf8(0x10000 + 4111L * 0:199), strrep("a", 224L))
+  expect_identical(nchar(spread, type = "bytes"), 1024L)
+  expect_strict_contract(
+    puny_encode, spread, "exceeds maximum supported length"
+  )
+})
+
 test_that("predicates answer FALSE for ill-formed UTF-8 (PUNY-cewysjxi)", {
   # The predicates promise a strictly logical answer, so malformed input is
   # FALSE -- not NA (which would break `if (is_punycode(x))`), not an error.

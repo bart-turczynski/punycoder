@@ -137,6 +137,18 @@ void plan_label_transform(
     if (strict && verify_dns_length) {
         validate_encoded_label_length(encoded);
     }
+    // The input cap above bounds the U-label at kMaxLabelLength bytes, not
+    // the A-label it encodes to: spread-out code points can encode to more.
+    // Cap the output too, so every A-label emitted here decodes again
+    // (PUNY-rsnffxky, as finalize_label does for host_normalize() in
+    // PUNY-pcjmitrh). The input cap already bounds the encoder's work, so no
+    // pre-encode bound is needed. Only an emitted A-label is capped: strict
+    // decode and validation also encode a non-ASCII label, as a check, and
+    // must accept that U-label as before.
+    if (transform == DomainTransform::encode &&
+        encoded.size() > kMaxLabelLength) {
+        throw_error(ErrorCode::label_length_limit);
+    }
     if (transform == DomainTransform::encode) {
         label->transformed = std::move(encoded);
     }
