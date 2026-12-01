@@ -103,7 +103,7 @@ repository:
           Audit of the dependency closure against the OSV database (osv.dev).
           No account or secrets required. Runs as the `osv-audit` job in
           .gitlab-ci.yml on the weekly dependency-audit pipeline schedule.
-      - name: oysteR (Sonatype OSS Index)
+      - name: Sonatype Guide (OSS Index API)
         type: SCA
         rulesets:
           - default
@@ -113,10 +113,13 @@ repository:
           release: false
         results: {}
         comment: |
-          Audit of declared dependencies against the Sonatype OSS Index. Runs as
-          the `security-audit` job in .gitlab-ci.yml on the weekly
-          dependency-audit pipeline schedule, and fails when its credentials
-          are missing rather than skipping green.
+          Audit of declared dependencies against Sonatype Guide's OSS Index
+          compatibility endpoint, through tests/testthat/test-security.R and
+          the small client in tests/testthat/helper-guide.R (SEOR-xrxmvpnd:
+          oysteR 0.1.4 calls the OSS Index endpoint Sonatype retires on
+          2026-12-31). Runs as fleet-ci's `security-audit` job in T2, on the
+          weekly deep-check schedule, and fails when its credentials are
+          missing rather than skipping green.
       - name: AddressSanitizer / UndefinedBehaviorSanitizer
         type: SAST
         rulesets:

@@ -82,7 +82,9 @@
 #' (`perl = TRUE`) warns and reports `FALSE` --- and that divergence, not a
 #' deliberate design choice, is why the predicates used to disagree.
 #'
-#' Both steps are load-bearing, and neither works alone. `enc2utf8()` is a
+#' Both steps are load-bearing, and neither works alone. The first is
+#' `.as_utf8()`, which is `enc2utf8()` outside an ASCII-only locale (see its
+#' C-locale exception). `enc2utf8()` is a
 #' no-op on bytes already *marked* UTF-8, so it cannot detect ill-formed input;
 #' `validUTF8()` inspects raw bytes, so on its own it would reject a perfectly
 #' good string merely *marked* `latin1` (whose bytes are not UTF-8 but which R
@@ -100,10 +102,51 @@
 #' @keywords internal
 #' @noRd
 .detect_valid_utf8 <- function(x, pattern, ...) {
-  x <- enc2utf8(x)
+  x <- .as_utf8(x)
   out <- logical(length(x))
   ok <- validUTF8(x)
   out[ok] <- grepl(pattern, x[ok], ...)
+  out
+}
+
+#' Whether the native charset is plain ASCII
+#'
+#' Tested by behavior, not by codeset name (`US-ASCII`, `ANSI_X3.4-1968`,
+#' `ASCII`, `646` and others name it, and Windows reports none): a native
+#' charset that cannot hold U+00E9 holds nothing beyond ASCII.
+#' @keywords internal
+#' @noRd
+.native_is_ascii <- function() {
+  is.na(iconv("\u00e9", "UTF-8", ""))
+}
+
+#' Convert input to UTF-8 at the boundary to C++
+#'
+#' `enc2utf8()`, except where the native charset is plain ASCII (the C locale
+#' on Unix, whatever its codeset is called). There R keeps `"\u00fc"`
+#' escapes and similar as UTF-8 bytes with no encoding mark, and `enc2utf8()`
+#' rewrites any unmarked non-ASCII byte as literal escape text such as
+#' `<c3><bc>`, so every non-ASCII host came back `NA` (PUNY-slkxnbzu). In such
+#' a locale an unmarked non-ASCII element keeps its bytes, as it does in a
+#' UTF-8 locale: marked UTF-8 when they are valid UTF-8, left as they are when
+#' not, so `validUTF8()` and the C++ side reject them as they would anywhere.
+#' Every other element, and every element in any other locale (Latin-1, UTF-8,
+#' a Windows code page), goes through `enc2utf8()` as before.
+#' @param x Character vector
+#' @keywords internal
+#' @noRd
+.as_utf8 <- function(x) {
+  out <- enc2utf8(x)
+  if (!.native_is_ascii()) {
+    return(out)
+  }
+  keep <- !is.na(x) & Encoding(x) == "unknown" &
+    is.na(iconv(x, "", "ASCII"))
+  if (any(keep)) {
+    out[keep] <- x[keep]
+    utf8 <- keep & validUTF8(x)
+    Encoding(out[utf8]) <- "UTF-8"
+  }
   out
 }
 
@@ -128,7 +171,7 @@
   .assert_character(x, x_arg)
   .assert_flag(strict, "strict")
   .warn_if_na(x)
-  cpp_fn(enc2utf8(x), strict)
+  cpp_fn(.as_utf8(x), strict)
 }
 
 #' Wrap domain validation results with package classes and attributes
@@ -155,7 +198,7 @@
 .compare_backends <- function(x, mode, strict = TRUE) {
   .assert_character(x, "x")
   .assert_flag(strict, "strict")
-  compare_backends_cpp(enc2utf8(x), mode, strict)
+  compare_backends_cpp(.as_utf8(x), mode, strict)
 }
 
 # Internal table-set metadata: the registry strings, the strings the table units

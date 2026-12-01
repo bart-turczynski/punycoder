@@ -29,7 +29,7 @@ URL: https://bart-turczynski.gitlab.io/punycoder/,
 BugReports: https://gitlab.com/bart-turczynski/punycoder/-/work_items
 Encoding: UTF-8
 Language: en-US
-Suggests: testthat (>= 3.0.0), knitr, rmarkdown, oysteR, rosv
+Suggests: testthat (>= 3.0.0), knitr, rmarkdown, curl, jsonlite, rosv
 VignetteBuilder: knitr
 Roxygen: list(markdown = TRUE)
 Config/roxygen2/version: 8.1.1
