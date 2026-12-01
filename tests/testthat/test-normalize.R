@@ -471,7 +471,9 @@ test_that("use_std3 = FALSE keeps non-LDH ASCII in an xn-- basic part", {
 
   # The U-label form encodes to the corpus A-label under use_std3 = FALSE, and
   # normalizing that output again is a fixed point.
-  ulabel <- "憡?ⴔ.\U000102ee≠"
+  # Built from code points: in a non-UTF-8 locale R's parser double-encodes a
+  # literal's non-ASCII text when it also holds a \U escape (PUNY-slkxnbzu).
+  ulabel <- intToUtf8(c(0x61A1, 0x3F, 0x2D14, 0x2E, 0x102EE, 0x2260))
   alabel <- host_normalize(ulabel, use_std3 = FALSE)
   expect_identical(alabel, "xn--?-fwsr13r.xn--1chz659f")
   expect_identical(host_normalize(alabel, use_std3 = FALSE), alabel)

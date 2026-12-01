@@ -100,10 +100,38 @@
 #' @keywords internal
 #' @noRd
 .detect_valid_utf8 <- function(x, pattern, ...) {
-  x <- enc2utf8(x)
+  x <- .as_utf8(x)
   out <- logical(length(x))
   ok <- validUTF8(x)
   out[ok] <- grepl(pattern, x[ok], ...)
+  out
+}
+
+#' Convert input to UTF-8 at the boundary to C++
+#'
+#' `enc2utf8()`, except for one case it gets wrong. When the native charset
+#' cannot hold non-ASCII text at all (the C locale, codeset US-ASCII), R keeps
+#' `"\u00fc"` escapes and similar as valid UTF-8 bytes left unmarked, and
+#' `enc2utf8()` then rewrites those bytes as literal `<c3><bc>` escape text.
+#' An unmarked element that the native charset cannot decode but that is valid
+#' UTF-8 is therefore taken as UTF-8 as it stands (PUNY-slkxnbzu). Every other
+#' element goes through `enc2utf8()` unchanged, so `latin1` input and native
+#' text in a Latin-1 or UTF-8 locale convert exactly as before, and bytes that
+#' are not valid UTF-8 keep their old result.
+#' @param x Character vector
+#' @keywords internal
+#' @noRd
+.as_utf8 <- function(x) {
+  out <- enc2utf8(x)
+  if (isTRUE(l10n_info()[["UTF-8"]])) {
+    return(out)
+  }
+  keep <- !is.na(x) & Encoding(x) == "unknown" & validUTF8(x) &
+    is.na(suppressWarnings(iconv(x, "", "UTF-8")))
+  if (any(keep)) {
+    out[keep] <- x[keep]
+    Encoding(out[keep]) <- "UTF-8"
+  }
   out
 }
 
@@ -128,7 +156,7 @@
   .assert_character(x, x_arg)
   .assert_flag(strict, "strict")
   .warn_if_na(x)
-  cpp_fn(enc2utf8(x), strict)
+  cpp_fn(.as_utf8(x), strict)
 }
 
 #' Wrap domain validation results with package classes and attributes
@@ -155,7 +183,7 @@
 .compare_backends <- function(x, mode, strict = TRUE) {
   .assert_character(x, "x")
   .assert_flag(strict, "strict")
-  compare_backends_cpp(enc2utf8(x), mode, strict)
+  compare_backends_cpp(.as_utf8(x), mode, strict)
 }
 
 # Internal table-set metadata: the registry strings, the strings the table units

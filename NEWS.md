@@ -10,6 +10,8 @@
 
 ## Bug fixes
 
+* Under the C locale (`LC_ALL=C`), `host_normalize()`, `puny_encode()`, `puny_decode()`, `validate_domain()`, `is_idn()` and `is_punycode()` now read non-ASCII input such as `"m\u00fcnchen.de"` as UTF-8 instead of returning `NA` or `FALSE` (`PUNY-slkxnbzu`).
+
 * punycoder installs again with libidn2 older than 2.3.5 (Ubuntu 20.04 and 22.04, Debian 12), using its in-tree backend (`SEOR-wxelnnmt`).
 
 * `host_normalize(verify_dns_length = FALSE)` now keeps empty labels instead of returning `NA`, per UTS #46 §4.2 step 4 and as Node's `url.domainToASCII()` does; the default is unchanged (`PUNY-fffgkhoj`).

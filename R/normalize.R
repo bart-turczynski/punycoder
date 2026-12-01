@@ -82,7 +82,7 @@ host_normalize <- function(x, check_hyphens = TRUE, use_std3 = TRUE,
   .assert_character(x, "x")
   .assert_normalize_flags(check_hyphens, use_std3, verify_dns_length)
   version <- .resolve_unicode_version(unicode_version)
-  out <- host_normalize_cpp(enc2utf8(x), version, check_hyphens, use_std3,
+  out <- host_normalize_cpp(.as_utf8(x), version, check_hyphens, use_std3,
                             verify_dns_length)
   names(out) <- names(x)
   out

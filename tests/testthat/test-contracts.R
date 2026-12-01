@@ -123,6 +123,43 @@ test_that("predicates answer FALSE for ill-formed UTF-8 (PUNY-cewysjxi)", {
   expect_silent(is_idn(unmarked))
 })
 
+# Runs `code` with LC_CTYPE = "C", the native charset that cannot hold non-ASCII
+# text, and restores the caller's LC_CTYPE afterwards. `code` is a promise, so
+# it is evaluated inside, after the switch.
+with_c_ctype <- function(code) {
+  old <- Sys.getlocale("LC_CTYPE")
+  if (!nzchar(suppressWarnings(Sys.setlocale("LC_CTYPE", "C")))) {
+    skip("cannot switch LC_CTYPE to C")
+  }
+  on.exit(Sys.setlocale("LC_CTYPE", old), add = TRUE)
+  force(code)
+}
+
+test_that("unmarked UTF-8 input is read as UTF-8 under the C locale", {
+  # Under LC_ALL=C, R leaves "\u00fc"-style text as valid UTF-8 bytes with no
+  # encoding mark, and enc2utf8() turned them into "<c3><bc>" escape text, so
+  # every non-ASCII host came back NA (PUNY-slkxnbzu).
+  munchen <- rawToChar(as.raw(c(
+    0x6D, 0xC3, 0xBC, 0x6E, 0x63, 0x68, 0x65, 0x6E, 0x2E, 0x64, 0x65
+  )))
+  with_c_ctype({
+    expect_false(l10n_info()[["UTF-8"]])
+    expect_identical(Encoding(munchen), "unknown")
+    expect_identical(
+      host_normalize(c(a = munchen, b = NA, c = "example.com")),
+      c(a = "xn--mnchen-3ya.de", b = NA, c = "example.com")
+    )
+    expect_true(is_idn(munchen))
+    expect_false(is_punycode(munchen))
+    expect_true(validate_domain(munchen)$valid)
+    expect_identical(puny_encode(munchen), "xn--mnchen-3ya.de")
+    # Bytes that are not UTF-8 keep their old answers: not a match, NA.
+    unmarked <- rawToChar(as.raw(c(0x63, 0x61, 0x66, 0xE9)))
+    expect_false(is_idn(unmarked))
+    expect_identical(host_normalize(unmarked), NA_character_)
+  })
+})
+
 test_that("predicate UTF-8 gating leaves well-formed input untouched", {
   # Gating on validUTF8() must not disturb the answers that were already
   # correct, including the marked-latin1 case the predicates always handled via
