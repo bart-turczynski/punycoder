@@ -117,9 +117,9 @@ repository:
           compatibility endpoint, through tests/testthat/test-security.R and
           the small client in tests/testthat/helper-guide.R (SEOR-xrxmvpnd:
           oysteR 0.1.4 calls the OSS Index endpoint Sonatype retires on
-          2026-12-31). Runs as the `security-audit` job in .gitlab-ci.yml on
-          the weekly dependency-audit pipeline schedule, and fails when its
-          credentials are missing rather than skipping green.
+          2026-12-31). Runs as fleet-ci's `security-audit` job in T2, on the
+          weekly deep-check schedule, and fails when its credentials are
+          missing rather than skipping green.
       - name: AddressSanitizer / UndefinedBehaviorSanitizer
         type: SAST
         rulesets:
