@@ -273,8 +273,9 @@ std::string punycode_decode_label_fallback(const std::string& label,
     // regardless of caller, so a crafted label can never drive quadratic time
     // or unbounded allocation. The domain layer caps this earlier, but the
     // reference decoder must not rely on that for callers that reach it
-    // directly: host_normalize() decodes xn-- labels with no other length
-    // cap (PUNY-pcjmitrh), and backend parity comparisons call it too.
+    // directly: under verify_dns_length = FALSE, host_normalize() decodes
+    // xn-- labels with no other length cap (PUNY-pcjmitrh), and backend
+    // parity comparisons call it too.
     if (label.size() > kMaxLabelLength) {
         throw_error(ErrorCode::label_length_limit);
     }

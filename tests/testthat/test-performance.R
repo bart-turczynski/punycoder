@@ -255,18 +255,18 @@ test_that("a label over 1020 code points is rejected before encoding", {
   # PUNY-pcjmitrh. With verify_dns_length = FALSE an encoded label must fit
   # the decoder's 1024 octets, and it is at least 4 + n octets, so a
   # non-ASCII label of more than 1020 code points is rejected without being
-  # encoded. The long label is 32,000 distinct code points in scrambled
-  # order, which makes encoding dear per character (wide deltas, a large
-  # sort); the short one is 100, which encodes. At -O0 rejecting the long
-  # label costs about 0.36 of the short one's per character; with the bound
-  # removed, so that the encoder runs and only its output is rejected, it
-  # costs about 1.67. So the tolerance is 1, as in the 59-code-point test
-  # below, and it sits well clear of both.
+  # encoded. The long label is 32,000 distinct code points from Hangul and
+  # CJK Extension B in scrambled order, which makes encoding dear per
+  # character (wide deltas, a large sort); the short one is 100, which
+  # encodes. Rejecting the long label costs about 0.4 of the short one's per
+  # character; with the bound removed, so that the encoder runs and only its
+  # output is rejected, it costs about 1.45. Both hold at -O0 and at -O2. So
+  # the tolerance is 1, as in the 59-code-point test below.
   relaxed <- function(x) host_normalize(x, verify_dns_length = FALSE)
-  cjk <- c(0xAC00 + 0:11171, 0x4E00 + 0:20827) # Hangul syllables, then CJK
+  wide <- c(0xAC00 + 0:11171, 0x20000 + 0:20827) # Hangul, then CJK Ext. B
   scramble <- ((seq_len(32000L) - 1L) * 7919L) %% 32000L + 1L # 7919 is prime
-  short <- intToUtf8(cjk[seq_len(100L)])
-  long <- intToUtf8(cjk[scramble])
+  short <- intToUtf8(wide[seq_len(100L)])
+  long <- intToUtf8(wide[scramble])
   expect_identical(nchar(long), 32000L)
 
   expect_false(is.na(relaxed(short)))

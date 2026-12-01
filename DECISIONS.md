@@ -755,4 +755,9 @@ change, so this ADR requires a revision: `-v4` → `-v5`. Riding `-v4`
 2026-11-17 (7776b97) and built by r-universe, the same ground on which the
 contract counts `-v3` as shipped. Relaxing the decoder cap instead was
 rejected: it is the guard that keeps oversized input away from the quadratic
-reference decoder.
+reference decoder. Consequences: `rurl`'s token test pinned the literal `-v4`
+and is fixed first (RURL-jvhrzwvx); `pslr` needs no change, since it rebuilds
+its index on any profile mismatch (PSLR-citqjesa). The development version
+stays 1.3.0.9000 across `-v3`, `-v4` and `-v5`, because the host gates treat
+only `*.9000` as a development version; the release's version bump covers
+contract §8.
