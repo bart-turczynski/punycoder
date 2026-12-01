@@ -109,10 +109,21 @@
   out
 }
 
+#' Whether the native charset is plain ASCII
+#'
+#' Tested by behavior, not by codeset name (`US-ASCII`, `ANSI_X3.4-1968`,
+#' `ASCII`, `646` and others name it, and Windows reports none): a native
+#' charset that cannot hold U+00E9 holds nothing beyond ASCII.
+#' @keywords internal
+#' @noRd
+.native_is_ascii <- function() {
+  is.na(iconv("\u00e9", "UTF-8", ""))
+}
+
 #' Convert input to UTF-8 at the boundary to C++
 #'
 #' `enc2utf8()`, except where the native charset is plain ASCII (the C locale
-#' on Unix, codeset `US-ASCII` or `ANSI_X3.4-1968`). There R keeps `"\u00fc"`
+#' on Unix, whatever its codeset is called). There R keeps `"\u00fc"`
 #' escapes and similar as UTF-8 bytes with no encoding mark, and `enc2utf8()`
 #' rewrites any unmarked non-ASCII byte as literal escape text such as
 #' `<c3><bc>`, so every non-ASCII host came back `NA` (PUNY-slkxnbzu). In such
@@ -126,8 +137,7 @@
 #' @noRd
 .as_utf8 <- function(x) {
   out <- enc2utf8(x)
-  codeset <- l10n_info()[["codeset"]]
-  if (!isTRUE(codeset %in% c("US-ASCII", "ANSI_X3.4-1968", "ASCII"))) {
+  if (!.native_is_ascii()) {
     return(out)
   }
   keep <- !is.na(x) & Encoding(x) == "unknown" &

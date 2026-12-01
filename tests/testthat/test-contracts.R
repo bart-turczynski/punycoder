@@ -134,7 +134,7 @@ with_c_ctype <- function(code) {
   on.exit(Sys.setlocale("LC_CTYPE", old), add = TRUE)
   # Windows' C locale is a code page, not ASCII: the case under test is the
   # ASCII-only charset of the C locale on Unix.
-  if (!l10n_info()[["codeset"]] %in% c("US-ASCII", "ANSI_X3.4-1968")) {
+  if (!.native_is_ascii()) {
     skip("the C locale's charset is not ASCII here")
   }
   force(code)
