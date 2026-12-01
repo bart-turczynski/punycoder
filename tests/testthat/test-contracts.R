@@ -132,6 +132,11 @@ with_c_ctype <- function(code) {
     skip("cannot switch LC_CTYPE to C")
   }
   on.exit(Sys.setlocale("LC_CTYPE", old), add = TRUE)
+  # Windows' C locale is a code page, not ASCII: the case under test is the
+  # ASCII-only charset of the C locale on Unix.
+  if (!l10n_info()[["codeset"]] %in% c("US-ASCII", "ANSI_X3.4-1968")) {
+    skip("the C locale's charset is not ASCII here")
+  }
   force(code)
 }
 
@@ -153,10 +158,18 @@ test_that("unmarked UTF-8 input is read as UTF-8 under the C locale", {
     expect_false(is_punycode(munchen))
     expect_true(validate_domain(munchen)$valid)
     expect_identical(puny_encode(munchen), "xn--mnchen-3ya.de")
-    # Bytes that are not UTF-8 keep their old answers: not a match, NA.
+    expect_identical(puny_decode(munchen), "m\u00fcnchen.de")
+    expect_true(is_punycode(paste0("xn--mnchen-3ya.", munchen)))
+    # Bytes that are not UTF-8 get the answers a UTF-8 locale gives them: not
+    # a match, NA, an error. They used to become "caf<e9>"-style escape text,
+    # which is valid UTF-8 and so passed the predicates' gate.
     unmarked <- rawToChar(as.raw(c(0x63, 0x61, 0x66, 0xE9)))
+    ill_xn <- rawToChar(as.raw(c(0x78, 0x6E, 0x2D, 0x2D, 0xFF)))
     expect_false(is_idn(unmarked))
+    expect_false(is_punycode(ill_xn))
     expect_identical(host_normalize(unmarked), NA_character_)
+    expect_identical(host_normalize(unmarked, use_std3 = FALSE), NA_character_)
+    expect_error(puny_encode(ill_xn), "Invalid UTF-8")
   })
 })
 

@@ -82,7 +82,9 @@
 #' (`perl = TRUE`) warns and reports `FALSE` --- and that divergence, not a
 #' deliberate design choice, is why the predicates used to disagree.
 #'
-#' Both steps are load-bearing, and neither works alone. `enc2utf8()` is a
+#' Both steps are load-bearing, and neither works alone. The first is
+#' `.as_utf8()`, which is `enc2utf8()` outside an ASCII-only locale (see its
+#' C-locale exception). `enc2utf8()` is a
 #' no-op on bytes already *marked* UTF-8, so it cannot detect ill-formed input;
 #' `validUTF8()` inspects raw bytes, so on its own it would reject a perfectly
 #' good string merely *marked* `latin1` (whose bytes are not UTF-8 but which R
@@ -109,28 +111,31 @@
 
 #' Convert input to UTF-8 at the boundary to C++
 #'
-#' `enc2utf8()`, except for one case it gets wrong. When the native charset
-#' cannot hold non-ASCII text at all (the C locale, codeset US-ASCII), R keeps
-#' `"\u00fc"` escapes and similar as valid UTF-8 bytes left unmarked, and
-#' `enc2utf8()` then rewrites those bytes as literal `<c3><bc>` escape text.
-#' An unmarked element that the native charset cannot decode but that is valid
-#' UTF-8 is therefore taken as UTF-8 as it stands (PUNY-slkxnbzu). Every other
-#' element goes through `enc2utf8()` unchanged, so `latin1` input and native
-#' text in a Latin-1 or UTF-8 locale convert exactly as before, and bytes that
-#' are not valid UTF-8 keep their old result.
+#' `enc2utf8()`, except where the native charset is plain ASCII (the C locale
+#' on Unix, codeset `US-ASCII` or `ANSI_X3.4-1968`). There R keeps `"\u00fc"`
+#' escapes and similar as UTF-8 bytes with no encoding mark, and `enc2utf8()`
+#' rewrites any unmarked non-ASCII byte as literal escape text such as
+#' `<c3><bc>`, so every non-ASCII host came back `NA` (PUNY-slkxnbzu). In such
+#' a locale an unmarked non-ASCII element keeps its bytes, as it does in a
+#' UTF-8 locale: marked UTF-8 when they are valid UTF-8, left as they are when
+#' not, so `validUTF8()` and the C++ side reject them as they would anywhere.
+#' Every other element, and every element in any other locale (Latin-1, UTF-8,
+#' a Windows code page), goes through `enc2utf8()` as before.
 #' @param x Character vector
 #' @keywords internal
 #' @noRd
 .as_utf8 <- function(x) {
   out <- enc2utf8(x)
-  if (isTRUE(l10n_info()[["UTF-8"]])) {
+  codeset <- l10n_info()[["codeset"]]
+  if (!isTRUE(codeset %in% c("US-ASCII", "ANSI_X3.4-1968", "ASCII"))) {
     return(out)
   }
-  keep <- !is.na(x) & Encoding(x) == "unknown" & validUTF8(x) &
-    is.na(suppressWarnings(iconv(x, "", "UTF-8")))
+  keep <- !is.na(x) & Encoding(x) == "unknown" &
+    is.na(iconv(x, "", "ASCII"))
   if (any(keep)) {
     out[keep] <- x[keep]
-    Encoding(out[keep]) <- "UTF-8"
+    utf8 <- keep & validUTF8(x)
+    Encoding(out[utf8]) <- "UTF-8"
   }
   out
 }
