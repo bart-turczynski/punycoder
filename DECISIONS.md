@@ -750,7 +750,9 @@ reverse-dependency check.
 exceed the decoder's 1024-octet `kMaxLabelLength`. Before, such a label
 converted and its output came back `NA` when normalized again, so
 `host_normalize()` was not idempotent. This is a relaxed-path accept/reject
-change, so this ADR requires a revision; it rides the unreleased `-v4`
-(PUNY-nqbqcgow) rather than taking `-v5`. Relaxing the decoder cap instead was
+change, so this ADR requires a revision: `-v4` → `-v5`. Riding `-v4`
+(PUNY-nqbqcgow) was considered and rejected: `-v4` has been on `main` since
+2026-11-17 (7776b97) and built by r-universe, the same ground on which the
+contract counts `-v3` as shipped. Relaxing the decoder cap instead was
 rejected: it is the guard that keeps oversized input away from the quadratic
 reference decoder.

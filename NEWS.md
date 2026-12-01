@@ -6,6 +6,8 @@
 
 * The profile token is now `uts46-nontransitional-std3-v4` because `host_normalize(use_std3 = FALSE)` now accepts `xn--` labels holding non-LDH ASCII such as `?`, per UTS #46 `toAsciiN` (`PUNY-nqbqcgow`).
 
+* The profile token is now `uts46-nontransitional-std3-v5` because `host_normalize(verify_dns_length = FALSE)` now returns `NA` for a label whose A-label would exceed 1024 octets, so every result normalizes again (`PUNY-pcjmitrh`).
+
 * punycoder now requires R >= 4.1.0, up from 3.5.0 (`SEOR-wxelnnmt`).
 
 ## Bug fixes
@@ -21,8 +23,6 @@
 * Under `verify_dns_length = TRUE`, `host_normalize()` returns `NA` at once for a label or host too long for DNS, without Punycode-encoding it first; results are unchanged (`PUNY-ttjakmgu`).
 
 * Punycode-encoding a label with many distinct non-ASCII characters now runs in near-linear rather than quadratic time; results are unchanged (`PUNY-yndiwtxb`).
-
-* `host_normalize(verify_dns_length = FALSE)` now returns `NA` for a label whose A-label would exceed 1024 octets, which it could not normalize again; part of the `-v4` profile (`PUNY-pcjmitrh`).
 
 ## Documentation
 
