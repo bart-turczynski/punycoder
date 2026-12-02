@@ -8,6 +8,7 @@
 
 #include <string>
 
+#include "punycoder_core.h"
 #include "punycoder_unicode_version.h"
 
 namespace punycoder {
@@ -39,7 +40,18 @@ struct NormalizeOptions {
     bool check_hyphens = true;      // V2/V3: "--" in 3rd/4th, leading/trailing
     bool use_std3 = true;           // UseSTD3ASCIIRules: ASCII restricted to LDH
     bool verify_dns_length = true;  // label 1-63 octets (none empty), host <= 253
+    // Not a UTS #46 flag: the opt-in uncapped profile (PUNY-usyzlrmo). false
+    // raises the A-label cap, decoded and emitted, from kMaxLabelLength to the
+    // kMaxUncappedLabelLength ceiling. Only meaningful with verify_dns_length
+    // off, which already bounds every label at 63 octets; the R layer refuses
+    // the other combination.
+    bool cap_label_length = true;
     UnicodeVersion unicode_version = kDefaultUnicodeVersion;
+
+    // The longest A-label this profile decodes or emits.
+    std::size_t label_length_limit() const noexcept {
+        return cap_label_length ? kMaxLabelLength : kMaxUncappedLabelLength;
+    }
 };
 
 // Normalize a single host to its canonical comparison form per the ratified

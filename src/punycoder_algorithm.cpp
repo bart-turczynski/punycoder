@@ -17,15 +17,26 @@ constexpr uint32_t kInitialBias = 72;
 constexpr uint32_t kInitialN = 128;
 constexpr char kDelimiter = '-';
 
+// RFC 3492 section 6.4 leaves the integer size to the implementation.
+// punycode.js, ICU and ada overflow past 2^31 - 1 (libidn2 and the RFC's
+// sample code past 2^32 - 1); the browsers' bound is the one kept here. The
+// values below are carried in 64 bits but bounded here, so a delta, i or w
+// past 2^31 - 1 is punycode_overflow. Labels up to kMaxLabelLength cannot
+// reach the bound with a valid result; host_normalize(cap_label_length =
+// FALSE)'s can (PUNY-usyzlrmo): without it, "a" x 10661 then U+3134A encoded
+// to an A-label browsers reject. The encoder bounds each delta, the decoder
+// i = oldi + delta, so the normalizer decodes such output back to check it.
+constexpr uint64_t kMaxPunycodeInt = 0x7FFFFFFF;
+
 inline uint64_t checked_add_u64(uint64_t a, uint64_t b) {
-    if (a > std::numeric_limits<uint64_t>::max() - b) {
-        throw_error(ErrorCode::punycode_overflow);  // # nocov (64-bit overflow guard)
+    if (b > kMaxPunycodeInt || a > kMaxPunycodeInt - b) {
+        throw_error(ErrorCode::punycode_overflow);
     }
     return a + b;
 }
 
 inline uint64_t checked_mul_u64(uint64_t a, uint64_t b) {
-    if (b != 0 && a > std::numeric_limits<uint64_t>::max() / b) {
+    if (b != 0 && a > kMaxPunycodeInt / b) {
         throw_error(ErrorCode::punycode_overflow);
     }
     return a * b;
@@ -256,7 +267,7 @@ std::string punycode_encode_label_fallback(const std::string& label) {
         }
         next = group_end;
 
-        ++delta;
+        delta = checked_add_u64(delta, 1);
         ++n;
     }
 
@@ -264,7 +275,8 @@ std::string punycode_encode_label_fallback(const std::string& label) {
 }
 
 std::string punycode_decode_label_fallback(const std::string& label,
-                                           bool require_ldh_basic) {
+                                           bool require_ldh_basic,
+                                           size_t max_length) {
     if (!starts_with_xn_prefix(label)) {
         return label;  // # nocov (decode is only dispatched for xn-- labels)
     }
@@ -275,8 +287,10 @@ std::string punycode_decode_label_fallback(const std::string& label,
     // reference decoder must not rely on that for callers that reach it
     // directly: under verify_dns_length = FALSE, host_normalize() decodes
     // xn-- labels with no other length cap (PUNY-pcjmitrh), and backend
-    // parity comparisons call it too.
-    if (label.size() > kMaxLabelLength) {
+    // parity comparisons call it too. max_length exceeds kMaxLabelLength only
+    // for host_normalize(cap_label_length = FALSE), and never exceeds
+    // kMaxUncappedLabelLength, the bound measured for this loop (PUNY-usyzlrmo).
+    if (label.size() > max_length) {
         throw_error(ErrorCode::label_length_limit);
     }
 

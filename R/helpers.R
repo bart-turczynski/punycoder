@@ -20,19 +20,29 @@
   }
 }
 
-#' Validate the UTS #46 normalization flag triple
+#' Validate the normalization flags
 #'
-#' The same three flags gate `host_normalize()` and
-#' `normalization_profile_info()`. Validation order is part of the contract:
-#' a call passing several bad flags reports `check_hyphens` first.
-#' @param check_hyphens,use_std3,verify_dns_length Values to check
+#' The same flags gate `host_normalize()` and `normalization_profile_info()`:
+#' the three UTS #46 ones and `cap_label_length`. Validation order is part of
+#' the contract: a call passing several bad flags reports `check_hyphens`
+#' first, and a combination is checked only once each flag is valid.
+#' @param check_hyphens,use_std3,verify_dns_length,cap_label_length Values to
+#'   check
 #' @keywords internal
 #' @noRd
 .assert_normalize_flags <- function(check_hyphens, use_std3,
-                                    verify_dns_length) {
+                                    verify_dns_length,
+                                    cap_label_length = TRUE) {
   .assert_flag(check_hyphens, "check_hyphens")
   .assert_flag(use_std3, "use_std3")
   .assert_flag(verify_dns_length, "verify_dns_length")
+  .assert_flag(cap_label_length, "cap_label_length")
+  # With VerifyDnsLength on every label is at most 63 octets, so lifting the
+  # 1024-octet cap would change nothing but the profile token (PUNY-usyzlrmo).
+  if (!cap_label_length && verify_dns_length) {
+    stop("cap_label_length = FALSE requires verify_dns_length = FALSE.",
+         call. = FALSE)
+  }
 }
 
 #' Resolve and validate a requested Unicode version

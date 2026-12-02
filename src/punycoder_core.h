@@ -104,12 +104,26 @@ constexpr inline bool is_valid_unicode_scalar(uint32_t cp) noexcept {
 // emits (PUNY-rsnffxky).
 constexpr std::size_t kMaxLabelLength = 1024;
 
+// The hard ceiling for host_normalize(cap_label_length = FALSE), the opt-in
+// profile with neither kMaxLabelLength cap (PUNY-usyzlrmo). The decoder's
+// insert loop is O(n^2). Its worst case is a long run of basic code points
+// followed by one-digit inserts that each shift nearly all of them:
+// "xn--" + 32765 letters + "-" + 32766 letters, 65536 octets, took 65 ms on an
+// -O2 build. At 16384 octets the worst label costs a sixteenth of that, about
+// 4 ms, and a host's total cost stays linear in its length, since no label may
+// exceed this. That is far above any URL host. Both sides use it, as
+// kMaxLabelLength above, so that profile stays idempotent too.
+constexpr std::size_t kMaxUncappedLabelLength = 16384;
+
 bool starts_with_xn_prefix(const std::string& label);
 std::string punycode_encode_label_fallback(const std::string& label);
 // require_ldh_basic = false admits non-LDH ASCII in the basic code points
 // (host_normalize under use_std3 = FALSE); non-ASCII there is always rejected.
-std::string punycode_decode_label_fallback(const std::string& label,
-                                           bool require_ldh_basic = true);
+// max_length is the longest label decoded (label_length_limit beyond it); only
+// host_normalize(cap_label_length = FALSE) passes more than kMaxLabelLength.
+std::string punycode_decode_label_fallback(
+    const std::string& label, bool require_ldh_basic = true,
+    std::size_t max_length = kMaxLabelLength);
 
 // Backend selection. The libidn2 path is compiled in only when
 // PUNYCODER_USE_LIBIDN2 is defined (see punycoder_backend.cpp).

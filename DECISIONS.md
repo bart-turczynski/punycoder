@@ -761,3 +761,68 @@ its index on any profile mismatch (PSLR-citqjesa). The development version
 stays 1.3.0.9000 across `-v3`, `-v4` and `-v5`, because the host gates treat
 only `*.9000` as a development version; the release's version bump covers
 contract §8.
+
+## ADR-019 — An opt-in uncapped profile, bounded by a measured ceiling
+
+**Status:** Accepted (owner, 2026-12-02)
+
+**Context.** PUNY-pcjmitrh capped the A-labels `host_normalize()` emits at the
+decoder's 1024-octet `kMaxLabelLength`, so the function stays idempotent
+(ADR-018 amendment). That breaks `rurl`'s literal WHATWG mandate: WHATWG
+domain-to-ASCII runs with `VerifyDnsLength` off, which sets no length limit,
+so `rurl` rejected the U-label spelling of a host whose `xn--` spelling it
+parsed, and could not convert a host holding an `xn--` label over 1024 octets
+(PUNY-usyzlrmo). The cap cannot simply go: it keeps oversized input away from
+the decoder's insert loop, which is O(n^2) at worst. Measured first on an -O2
+build with the cap removed, for distinct code points in descending order: a
+48 KB A-label took 25 ms, 231 KB 172 ms, 1 MB 2.7 s; a costlier shape is
+below.
+
+**Decision.** A separate, opt-in profile, `cap_label_length = FALSE`, rather
+than a change to the `-v5` default or to what `verify_dns_length` means (owner,
+2026-12-01, after a second opinion; API and ceiling, owner 2026-12-02). It
+raises the cap on both the decode and the encode side to
+`kMaxUncappedLabelLength` = 16384 octets, so the profile stays idempotent, and
+it requires `verify_dns_length = FALSE`: with `VerifyDnsLength` on, every label
+is already bounded at 63 octets, and the flag would mint a distinct token for
+an identical normalization. The token gains `+no-label-cap`, and
+`normalization_profile_info()` gains a `label_length_cap` column (1024 or
+16384), read from the C++ options so the column and the pipeline cannot
+disagree. It is not a `-vN` bump: no existing token's results change.
+
+The ceiling was first set at 65536, on a measured worst case of descending
+code points (17 ms per label). Review found a costlier shape: a long basic run
+followed by one-digit inserts that each shift nearly all of it, 65 ms per
+65536-octet label and 1.03 s for a 1 MB host, against 0.037 s under the
+1024-octet default. The owner lowered the ceiling to 16384 (2026-12-02): the
+worst label costs about 4 ms, a 1 MB host 0.27 s, and because no label may
+exceed it, a host's cost grows linearly with its label count. It is far above
+any URL host, and servers commonly cap a whole request line at 8 KB. An
+O(n log n) decoder (an offline order-statistic pass, as PUNY-yndiwtxb did for
+the encoder) would allow a ceiling in the megabytes; it was deferred as extra
+scope on a release blocker. A logical flag was chosen over an integer
+`max_label_length`, since every distinct integer would be a distinct profile
+token.
+
+Labels this long also reach Punycode deltas past 2^31, which no label under
+1024 octets can with a valid result. RFC 3492 leaves the integer size open;
+punycode.js, ICU and ada overflow past 2^31 - 1 (libidn2 past 2^32 - 1). The
+fallback codec now bounds delta, i and w at 2^31 - 1 too (owner, 2026-12-02),
+so the uncapped profile rejects what browsers reject: "a" x 10660 then
+U+3134A converts, and one more "a" is `NA`, matching punycode.js exactly. The
+encoder bounds each delta and the decoder i = oldi + delta, so a delta just
+under the bound can encode to an A-label that does not decode; punycode.js
+encodes "a" x 10665, U+00E9, U+31351 and then refuses its own output. To stay
+idempotent, the uncapped profile decodes each A-label it emits and gives `NA`
+if that fails. A side effect on every path: a short, already-invalid label
+whose arithmetic passes the bound before it ends now reports
+`punycode_overflow` rather than `truncated_punycode_input` or
+`decoded_code_point_out_of_range`, as RFC 3492's loop orders the checks.
+
+**Consequences.** `rurl` passes `cap_label_length = FALSE` with
+`verify_dns_length = FALSE` to follow WHATWG for labels up to the ceiling
+(RURL-jptcjafm); over it, it still gets `NA`, a documented deviation. `pslr`
+reads `profile` and `unicode_version` (contract section 7), and neither changes
+on the default path. The new column changes the shape of
+`normalization_profile_info()`'s data frame. `puny_encode()` keeps its
+1024-octet cap (PUNY-rsnffxky).

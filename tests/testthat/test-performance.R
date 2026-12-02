@@ -249,6 +249,33 @@ test_that("an over-long label is rejected in linear time, DNS check off", {
   )
 })
 
+test_that("the uncapped profile's worst decode stays bounded", {
+  skip_on_cran()
+
+  # PUNY-usyzlrmo. The decoder inserts each code point into a vector, O(n^2)
+  # at worst. The costliest label is a long basic run followed by one-digit
+  # inserts that each shift nearly all of it: at the 16384-octet ceiling,
+  # 8189 basic letters, the delimiter, then 8190 digits, about 4 ms per pass
+  # on an -O2 build. It is NA, but only once fully decoded. Because no label
+  # may exceed the ceiling, a host's cost grows linearly with its label count.
+  uncapped <- function(x) {
+    host_normalize(x, verify_dns_length = FALSE, cap_label_length = FALSE)
+  }
+  worst <- paste0("xn--", strrep("a", 8189L), "-", strrep("a", 8190L))
+  expect_identical(nchar(worst), 16384L)
+  expect_identical(uncapped(worst), NA_character_)
+
+  # Loose absolute bound, as above. Not a benchmark.
+  elapsed <- system.time(uncapped(worst))[["elapsed"]]
+  expect_lt(elapsed, 0.5)
+
+  # 64 such labels in one host, about 1 MB, cost 64 times one, not 4096.
+  expect_cost_per_char_stable(
+    uncapped, worst, paste(rep(worst, 64L), collapse = "."),
+    copies = 64L, long_copies = 1L
+  )
+})
+
 test_that("a label over 1020 code points is rejected before encoding", {
   skip_on_cran()
 
