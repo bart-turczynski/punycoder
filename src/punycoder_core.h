@@ -117,6 +117,9 @@ constexpr std::size_t kMaxUncappedLabelLength = 16384;
 
 bool starts_with_xn_prefix(const std::string& label);
 std::string punycode_encode_label_fallback(const std::string& label);
+// Test-only probe: how many times punycode_encode_label_fallback() has been
+// called in this process (PUNY-vfmujwzc). Monotonic; compare two readings.
+std::size_t punycode_encode_call_count() noexcept;
 // require_ldh_basic = false admits non-LDH ASCII in the basic code points
 // (host_normalize under use_std3 = FALSE); non-ASCII there is always rejected.
 // max_length is the longest label decoded (label_length_limit beyond it); only

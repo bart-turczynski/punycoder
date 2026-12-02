@@ -116,3 +116,13 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// encode_call_count_cpp
+double encode_call_count_cpp();
+RcppExport SEXP _punycoder_encode_call_count_cpp() {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    rcpp_result_gen = Rcpp::wrap(encode_call_count_cpp());
+    return rcpp_result_gen;
+END_RCPP
+}

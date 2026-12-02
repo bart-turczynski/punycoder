@@ -234,3 +234,11 @@
   }
   info
 }
+
+# Internal probe used by tests: how many times the Punycode encoder has run in
+# this session. Monotonic, so compare two readings (PUNY-vfmujwzc).
+# @keywords internal
+# @noRd
+.encode_call_count <- function() {
+  encode_call_count_cpp()
+}

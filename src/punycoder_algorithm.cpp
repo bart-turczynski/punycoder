@@ -155,7 +155,20 @@ EncodingInput prepare_encode_input(const std::string& label) {
     return {std::move(codepoints), true};
 }
 
+// Calls to punycode_encode_label_fallback() in this process, for the tests
+// that prove a label is rejected before it is encoded (PUNY-vfmujwzc). The
+// encoder is O(n log n) since PUNY-yndiwtxb, so a timing can no longer tell an
+// early rejection from a full encode whose output is then discarded. Plain,
+// not atomic: R calls in on one thread. Readers take a difference, so the
+// starting value does not matter. It counts entries to this fallback encoder
+// (ASCII labels that return early included), not libidn2 encodes.
+std::size_t encode_calls = 0;
+
 }  // namespace
+
+std::size_t punycode_encode_call_count() noexcept {
+    return encode_calls;
+}
 
 bool starts_with_xn_prefix(const std::string& label) {
     if (label.size() < 4) {
@@ -168,6 +181,7 @@ bool starts_with_xn_prefix(const std::string& label) {
 }
 
 std::string punycode_encode_label_fallback(const std::string& label) {
+    ++encode_calls;
     EncodingInput input = prepare_encode_input(label);
 
     if (!input.needs_encoding) {

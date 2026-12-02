@@ -314,3 +314,12 @@ Rcpp::List unicode_versions_cpp() {
             punycoder::kDefaultUnicodeVersion))
     );
 }
+
+// Test-only: the Punycode encoder's call count, so a test can prove that a
+// label is rejected before it is encoded rather than after (PUNY-vfmujwzc).
+// A double, not an int, because the count is a std::size_t.
+//
+// [[Rcpp::export]]
+double encode_call_count_cpp() {
+    return static_cast<double>(punycoder::punycode_encode_call_count());
+}
