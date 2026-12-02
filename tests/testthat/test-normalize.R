@@ -508,9 +508,9 @@ test_that("cap_label_length = FALSE stops at 16384 octets, both ways", {
 })
 
 test_that("Punycode arithmetic stops at 2^31 - 1, as browsers' does", {
-  # PUNY-usyzlrmo. RFC 3492 leaves the integer size open; punycode.js, ICU,
-  # ada and libidn2 all overflow past 2^31 - 1, and labels under the uncapped
-  # profile are long enough to get there. "a" x 10660 then U+3134A encodes in
+  # PUNY-usyzlrmo. RFC 3492 leaves the integer size open; punycode.js, ICU
+  # and ada overflow past 2^31 - 1, and labels under the uncapped profile are
+  # long enough to get there. "a" x 10660 then U+3134A encodes in
   # punycode.js to the A-label below; with one more "a" it throws "Overflow:
   # input needs wider integers to process". The over-bound A-label is the one
   # Python's arbitrary-precision codec gives.
@@ -525,6 +525,15 @@ test_that("Punycode arithmetic stops at 2^31 - 1, as browsers' does", {
   expect_identical(uncapped(paste0(strrep("a", 10661L), last)), NA_character_)
   over_bound <- paste0("xn--", strrep("a", 10661L), "-hh99146o")
   expect_identical(uncapped(over_bound), NA_character_)
+
+  # The encoder bounds each delta, the decoder i = oldi + delta. This label's
+  # last delta fits, so it encodes (punycode.js gives the A-label below), but
+  # decoding it overflows (punycode.js throws too). The profile must not emit
+  # what it cannot read back.
+  near <- paste0(strrep("a", 10665L), "é", intToUtf8(0x31351L))
+  expect_identical(uncapped(near), NA_character_)
+  near_alabel <- paste0("xn--", strrep("a", 10665L), "-z663g99604043a")
+  expect_identical(uncapped(near_alabel), NA_character_)
 })
 
 test_that("cap_label_length = FALSE requires verify_dns_length = FALSE", {

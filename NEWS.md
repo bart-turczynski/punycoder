@@ -18,6 +18,8 @@
 
 ## Bug fixes
 
+* `validate_domain()` and `puny_decode()` report `punycode_overflow` for a malformed `xn--` label whose Punycode value passes 2^31 - 1, as punycode.js does, instead of a truncation or range error (`PUNY-usyzlrmo`).
+
 * Under the C locale (`LC_ALL=C`), `host_normalize()`, `validate_domain()`, the codecs and the predicates now read non-ASCII input as UTF-8, as other locales do, instead of returning `NA` or `FALSE` (`PUNY-slkxnbzu`).
 
 * punycoder installs again with libidn2 older than 2.3.5 (Ubuntu 20.04 and 22.04, Debian 12), using its in-tree backend (`SEOR-wxelnnmt`).

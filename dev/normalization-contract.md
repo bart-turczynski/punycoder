@@ -186,9 +186,11 @@ For each non-`NA` element of `x`:
       a Processing error, `NA` under every flag).
 4. **Encode** every non-ASCII label back to its `xn--` A-label via Punycode
    (RFC 3492). ASCII labels are emitted lowercased. Punycode arithmetic, here
-   and in step 3d, overflows past 2^31 - 1, as in punycode.js, ICU and
-   libidn2; an overflow → `NA`. Only labels past 1024 octets can reach it with
-   an otherwise valid result (ADR-019).
+   and in step 3d, overflows past 2^31 - 1, as in punycode.js, ICU and ada;
+   an overflow → `NA`. Only labels past 1024 octets can reach it with an
+   otherwise valid result. Under `cap_label_length = FALSE` an A-label encoded
+   here that would overflow when decoded in step 3d → `NA` too, so every
+   output normalizes to itself (ADR-019).
 5. **Length verification** (`VerifyDnsLength`, UTS #46 §4.2 step 4): each
    A-label 1–63 octets, so an empty label is rejected here; total joined length
    ≤ 253 octets. Violation → `NA`. With `verify_dns_length = FALSE` this step is

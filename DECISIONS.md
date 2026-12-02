@@ -773,10 +773,10 @@ domain-to-ASCII runs with `VerifyDnsLength` off, which sets no length limit,
 so `rurl` rejected the U-label spelling of a host whose `xn--` spelling it
 parsed, and could not convert a host holding an `xn--` label over 1024 octets
 (PUNY-usyzlrmo). The cap cannot simply go: it keeps oversized input away from
-the decoder's insert loop, which is O(n^2) at worst (distinct code points in
-descending order, so every insert lands at the front). Measured on an -O2
-build with the cap removed: a 48 KB A-label took 25 ms, 231 KB 172 ms, 1 MB
-2.7 s. Ascending or repeated code points decode in linear time.
+the decoder's insert loop, which is O(n^2) at worst. Measured first on an -O2
+build with the cap removed, for distinct code points in descending order: a
+48 KB A-label took 25 ms, 231 KB 172 ms, 1 MB 2.7 s; a costlier shape is
+below.
 
 **Decision.** A separate, opt-in profile, `cap_label_length = FALSE`, rather
 than a change to the `-v5` default or to what `verify_dns_length` means (owner,
@@ -806,10 +806,18 @@ token.
 
 Labels this long also reach Punycode deltas past 2^31, which no label under
 1024 octets can with a valid result. RFC 3492 leaves the integer size open;
-punycode.js, ICU, ada and libidn2 all overflow at 2^31 - 1. The fallback
-codec now bounds delta, i and w there too (owner, 2026-12-02), so the
-uncapped profile rejects what browsers reject: "a" x 10660 then U+3134A
-converts, and one more "a" is `NA`, matching punycode.js exactly.
+punycode.js, ICU and ada overflow past 2^31 - 1 (libidn2 past 2^32 - 1). The
+fallback codec now bounds delta, i and w at 2^31 - 1 too (owner, 2026-12-02),
+so the uncapped profile rejects what browsers reject: "a" x 10660 then
+U+3134A converts, and one more "a" is `NA`, matching punycode.js exactly. The
+encoder bounds each delta and the decoder i = oldi + delta, so a delta just
+under the bound can encode to an A-label that does not decode; punycode.js
+encodes "a" x 10665, U+00E9, U+31351 and then refuses its own output. To stay
+idempotent, the uncapped profile decodes each A-label it emits and gives `NA`
+if that fails. A side effect on every path: a short, already-invalid label
+whose arithmetic passes the bound before it ends now reports
+`punycode_overflow` rather than `truncated_punycode_input` or
+`decoded_code_point_out_of_range`, as RFC 3492's loop orders the checks.
 
 **Consequences.** `rurl` passes `cap_label_length = FALSE` with
 `verify_dns_length = FALSE` to follow WHATWG for labels up to the ceiling

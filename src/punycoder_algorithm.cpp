@@ -17,13 +17,15 @@ constexpr uint32_t kInitialBias = 72;
 constexpr uint32_t kInitialN = 128;
 constexpr char kDelimiter = '-';
 
-// RFC 3492 section 6.4 leaves the integer size to the implementation; 32-bit
-// signed, as in the RFC's sample code, punycode.js, ICU, ada and libidn2, is
-// the one every peer shares. The values below are carried in 64 bits but
-// bounded here, so a delta, i or w past 2^31 - 1 is punycode_overflow, as it
-// is for them. Labels up to kMaxLabelLength cannot reach the bound with a
-// valid result; host_normalize(cap_label_length = FALSE)'s can (PUNY-usyzlrmo):
-// without it, "a" x 25000 then U+3134A encoded to an A-label browsers reject.
+// RFC 3492 section 6.4 leaves the integer size to the implementation.
+// punycode.js, ICU and ada overflow past 2^31 - 1 (libidn2 and the RFC's
+// sample code past 2^32 - 1); the browsers' bound is the one kept here. The
+// values below are carried in 64 bits but bounded here, so a delta, i or w
+// past 2^31 - 1 is punycode_overflow. Labels up to kMaxLabelLength cannot
+// reach the bound with a valid result; host_normalize(cap_label_length =
+// FALSE)'s can (PUNY-usyzlrmo): without it, "a" x 10661 then U+3134A encoded
+// to an A-label browsers reject. The encoder bounds each delta, the decoder
+// i = oldi + delta, so the normalizer decodes such output back to check it.
 constexpr uint64_t kMaxPunycodeInt = 0x7FFFFFFF;
 
 inline uint64_t checked_add_u64(uint64_t a, uint64_t b) {

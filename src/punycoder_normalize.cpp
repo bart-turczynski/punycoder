@@ -395,6 +395,19 @@ struct Normalizer {
                 return false;
             }
             if (out.size() > limit) return false;
+            // The 2^31 - 1 bound is checked on each emitted delta when
+            // encoding, but on i = oldi + delta when decoding, so a delta just
+            // under the bound can encode to an A-label that does not decode
+            // (punycode.js shares the asymmetry). Only labels past 1024
+            // octets get near the bound, so only the uncapped profile pays
+            // for decoding its output back, to stay idempotent (PUNY-usyzlrmo).
+            if (!opts.cap_label_length) {
+                try {
+                    punycode_decode_label_fallback(out, opts.use_std3, limit);
+                } catch (const PunycoderError&) {
+                    return false;
+                }
+            }
         } else {
             out = utf8;  // ASCII label, already lowercased by mapping
         }
