@@ -454,6 +454,74 @@ test_that("verify_dns_length = FALSE caps A-labels at 1024 octets", {
   expect_identical(relaxed(ascii), ascii)
 })
 
+test_that("cap_label_length = FALSE converts A-labels over 1024 octets", {
+  # PUNY-usyzlrmo. The opt-in uncapped profile, for callers (rurl) that follow
+  # UTS #46 ToASCII with VerifyDnsLength off for labels of any length. The
+  # U-label and its xn-- spelling, alone and in a mixed host, give the same
+  # A-label, which the default profile refuses.
+  capped <- function(x) host_normalize(x, verify_dns_length = FALSE)
+  uncapped <- function(x) {
+    host_normalize(x, verify_dns_length = FALSE, cap_label_length = FALSE)
+  }
+  ulabel <- paste0("é", strrep("a", 1016L))
+  # The canonical 1025-octet A-label, as in the capped test above.
+  alabel <- paste0("xn--", strrep("a", 1016L), "-9f1g")
+
+  expect_identical(uncapped(ulabel), alabel)
+  expect_identical(uncapped(alabel), alabel)
+  expect_identical(capped(ulabel), NA_character_)
+  expect_identical(capped(alabel), NA_character_)
+
+  # Mixed hosts: a U-label beside the over-long label, in either spelling.
+  expected <- paste0("xn--9ca.", alabel, ".com")
+  expect_identical(uncapped(paste0("é.", ulabel, ".com")), expected)
+  expect_identical(uncapped(paste0("é.", alabel, ".com")), expected)
+  expect_identical(uncapped(expected), expected)
+  expect_identical(capped(paste0("é.", alabel, ".com")), NA_character_)
+
+  # Results the capped profile gives are unchanged.
+  short <- c(
+    "example.com", "münchen.de", "a..b", paste0("é", strrep("a", 1015L))
+  )
+  expect_identical(uncapped(short), capped(short))
+})
+
+test_that("cap_label_length = FALSE stops at 65536 octets, both ways", {
+  # PUNY-usyzlrmo. The ceiling bounds the decoder's O(n^2) insert loop; the
+  # encode side applies it too, so the profile stays idempotent. U+00E9 then
+  # 65525 "a" encodes to exactly 65536 octets; one more "a" to 65537. Both
+  # A-labels were checked against Python's RFC 3492 "punycode" codec.
+  uncapped <- function(x) {
+    host_normalize(x, verify_dns_length = FALSE, cap_label_length = FALSE)
+  }
+  at_ceiling <- paste0("é", strrep("a", 65525L))
+  over_ceiling <- paste0("é", strrep("a", 65526L))
+
+  first <- uncapped(at_ceiling)
+  expect_identical(first, paste0("xn--", strrep("a", 65525L), "-9r037c"))
+  expect_identical(nchar(first), 65536L)
+  expect_identical(uncapped(first), first)
+
+  expect_identical(uncapped(over_ceiling), NA_character_)
+  over_alabel <- paste0("xn--", strrep("a", 65526L), "-9u037c")
+  expect_identical(uncapped(over_alabel), NA_character_)
+})
+
+test_that("cap_label_length = FALSE requires verify_dns_length = FALSE", {
+  # With VerifyDnsLength on every label is at most 63 octets, so the flag
+  # would change nothing but the profile token.
+  msg <- "cap_label_length = FALSE requires verify_dns_length = FALSE"
+  expect_error(host_normalize("a", cap_label_length = FALSE), msg)
+  expect_error(normalization_profile_info(cap_label_length = FALSE), msg)
+  expect_error(host_normalize("a", cap_label_length = NA),
+               "cap_label_length must be")
+  # Each flag is checked before the combination.
+  expect_error(
+    host_normalize("a", verify_dns_length = NA, cap_label_length = FALSE),
+    "verify_dns_length must be"
+  )
+})
+
 test_that("use_std3 = FALSE keeps non-LDH ASCII in an xn-- basic part", {
   # IdnaTestV2 rows whose only toASCII error is U1 (V3 too for the last two):
   # the literal basic part of an xn-- label holds "," or "?", and toAsciiN is
@@ -588,7 +656,7 @@ test_that("normalization_profile_info reports the ratified profile identity", {
   expect_named(info, c(
     "profile", "unicode_version", "idna", "transitional", "use_std3",
     "check_hyphens", "check_bidi", "check_joiners", "verify_dns_length",
-    "backend"
+    "label_length_cap", "backend"
   ))
   expect_identical(info$profile, "uts46-nontransitional-std3-v5")
   # Hardcoded on purpose: the pin is profile identity, so moving it must be a
@@ -602,6 +670,7 @@ test_that("normalization_profile_info reports the ratified profile identity", {
   expect_true(info$check_bidi)
   expect_true(info$check_joiners)
   expect_true(info$verify_dns_length)
+  expect_identical(info$label_length_cap, 1024L)
 })
 
 test_that("normalization_profile_info reports identity for a flag set", {
@@ -610,6 +679,16 @@ test_that("normalization_profile_info reports identity for a flag set", {
   expect_false(normalization_profile_info(use_std3 = FALSE)$use_std3)
   expect_false(
     normalization_profile_info(verify_dns_length = FALSE)$verify_dns_length
+  )
+  expect_identical(
+    normalization_profile_info(verify_dns_length = FALSE)$label_length_cap,
+    1024L
+  )
+  expect_identical(
+    normalization_profile_info(
+      verify_dns_length = FALSE, cap_label_length = FALSE
+    )$label_length_cap,
+    65536L
   )
 
   # Fixed (non-knob) columns never move.
@@ -652,6 +731,12 @@ test_that("profile token is stable for defaults, distinct per flag set", {
       "+no-check-hyphens+no-std3+no-verify-dns-length"
     )
   )
+  expect_identical(
+    normalization_profile_info(
+      verify_dns_length = FALSE, cap_label_length = FALSE
+    )$profile,
+    "uts46-nontransitional-std3-v5+no-verify-dns-length+no-label-cap"
+  )
 
   # Distinct flag sets never collide on the token.
   tokens <- vapply(
@@ -659,7 +744,10 @@ test_that("profile token is stable for defaults, distinct per flag set", {
       normalization_profile_info(),
       normalization_profile_info(check_hyphens = FALSE),
       normalization_profile_info(use_std3 = FALSE),
-      normalization_profile_info(verify_dns_length = FALSE)
+      normalization_profile_info(verify_dns_length = FALSE),
+      normalization_profile_info(
+        verify_dns_length = FALSE, cap_label_length = FALSE
+      )
     ),
     function(info) info$profile, character(1)
   )

@@ -41,6 +41,15 @@
 #' WHATWG host policy (where `beStrict = false` flips exactly these three) lives
 #' upstack in `rurl`, not here.
 #'
+#' `cap_label_length` is not a UTS #46 flag. It selects an opt-in profile for
+#' callers that follow UTS #46 ToASCII with `VerifyDnsLength` off for labels of
+#' any length, as the WHATWG URL Standard does. Under the default, an A-label
+#' longer than 1024 octets gives `NA`, whether it is the input or the output.
+#' `cap_label_length = FALSE` raises that limit to a hard ceiling of 65536
+#' octets, which bounds the cost of decoding. It requires
+#' `verify_dns_length = FALSE`, since `VerifyDnsLength` already bounds every
+#' label at 63 octets.
+#'
 #' @param x Character vector of hostnames. `NA` elements pass through as `NA`
 #'   (missing, not invalid). Names are preserved.
 #' @param check_hyphens Logical scalar. When `TRUE` (the default) the UTS #46
@@ -57,12 +66,16 @@
 #'   when `VerifyDnsLength` is false: over-long labels and hosts convert, and
 #'   empty labels are kept wherever they sit (`"a..b"`, `".a"`, `"a.."`). An
 #'   A-label longer than 1024 octets, the longest one this function decodes,
-#'   still gives `NA`, so every result normalizes to itself. The
+#'   still gives `NA` (65536 octets under `cap_label_length = FALSE`), so every
+#'   result normalizes to itself under the same arguments. The
 #'   empty string and `"."` then convert to themselves, matching the
 #'   IdnaTestV2 rows for them, whose only errors are the `VerifyDnsLength` ones.
 #' @param unicode_version Character scalar naming a Unicode table set this build
 #'   ships, or `NULL` (the default) for the pinned one. See
 #'   [unicode_versions()]. An unshipped version is an error.
+#' @param cap_label_length Logical scalar. When `TRUE` (the default) an A-label,
+#'   read or written, may be at most 1024 octets. `FALSE` raises that to 65536
+#'   octets and requires `verify_dns_length = FALSE`; see Details.
 #' @return A character vector the same length as `x`. Each element is the
 #'   canonical lowercase ASCII A-label host, or `NA_character_` when the input
 #'   is `NA` or invalid under the profile. Under `verify_dns_length = FALSE` the
@@ -78,14 +91,20 @@
 #' host_normalize("a..b.com") # NA: empty label
 #' host_normalize("a..b.com", verify_dns_length = FALSE) # "a..b.com"
 #' host_normalize("example.com", unicode_version = unicode_versions()[[1L]])
+#' long <- paste0("\u00E9", strrep("a", 1100L))
+#' host_normalize(long, verify_dns_length = FALSE) # NA: over 1024 octets
+#' nchar(host_normalize(long, verify_dns_length = FALSE,
+#'                      cap_label_length = FALSE)) # 1109
 #' @export
 host_normalize <- function(x, check_hyphens = TRUE, use_std3 = TRUE,
-                           verify_dns_length = TRUE, unicode_version = NULL) {
+                           verify_dns_length = TRUE, unicode_version = NULL,
+                           cap_label_length = TRUE) {
   .assert_character(x, "x")
-  .assert_normalize_flags(check_hyphens, use_std3, verify_dns_length)
+  .assert_normalize_flags(check_hyphens, use_std3, verify_dns_length,
+                          cap_label_length)
   version <- .resolve_unicode_version(unicode_version)
   out <- host_normalize_cpp(.as_utf8(x), version, check_hyphens, use_std3,
-                            verify_dns_length)
+                            verify_dns_length, cap_label_length)
   names(out) <- names(x)
   out
 }
@@ -128,12 +147,17 @@ unicode_versions <- function() {
 # token.
 .normalization_profile_token <- function(check_hyphens, use_std3,
                                          verify_dns_length, unicode_version,
-                                         default_version) {
+                                         default_version,
+                                         cap_label_length = TRUE) {
   base <- "uts46-nontransitional-std3-v5"
   deviations <- c(
     if (!check_hyphens) "no-check-hyphens",
     if (!use_std3) "no-std3",
     if (!verify_dns_length) "no-verify-dns-length",
+    # The opt-in uncapped profile (PUNY-usyzlrmo). Not a UTS #46 flag, but it
+    # changes which labels convert, so it is a deviation like one. Adding it
+    # changed no existing token, so no -vN bump.
+    if (!cap_label_length) "no-label-cap",
     # The Unicode version is a parameter of UTS #46 conformance, so it obeys the
     # same rule as the flags: the pinned default leaves the token bare and
     # anything else appends a tag. Without the tag two normalizations that
@@ -180,23 +204,31 @@ unicode_versions <- function() {
 #'   ships, or `NULL` (the default) for the pinned one — pass the same value
 #'   given to [host_normalize()]. The `unicode_version` column reports the
 #'   resolved version, so calling with no arguments still reports the pin.
+#' @param cap_label_length Logical scalar, as for [host_normalize()]: `FALSE`
+#'   selects the uncapped profile and requires `verify_dns_length = FALSE`.
 #' @return A one-row `data.frame` with columns `profile`, `unicode_version`,
 #'   `idna`, `transitional`, `use_std3`, `check_hyphens`, `check_bidi`,
-#'   `check_joiners`, `verify_dns_length`, and `backend`.
+#'   `check_joiners`, `verify_dns_length`, `label_length_cap`, and `backend`.
+#'   `label_length_cap` is the longest A-label, in octets, the profile reads
+#'   or writes: `1024L`, or `65536L` under `cap_label_length = FALSE`.
 #' @seealso [host_normalize()], [unicode_versions()].
 #' @examples
 #' normalization_profile_info()
 #' normalization_profile_info(use_std3 = FALSE)
+#' normalization_profile_info(verify_dns_length = FALSE,
+#'                            cap_label_length = FALSE)
 #' @export
 normalization_profile_info <- function(check_hyphens = TRUE, use_std3 = TRUE,
                                        verify_dns_length = TRUE,
-                                       unicode_version = NULL) {
-  .assert_normalize_flags(check_hyphens, use_std3, verify_dns_length)
+                                       unicode_version = NULL,
+                                       cap_label_length = TRUE) {
+  .assert_normalize_flags(check_hyphens, use_std3, verify_dns_length,
+                          cap_label_length)
   version <- .resolve_unicode_version(unicode_version)
   data.frame(
     profile = .normalization_profile_token(
       check_hyphens, use_std3, verify_dns_length, version,
-      normalization_unicode_version_cpp()
+      normalization_unicode_version_cpp(), cap_label_length
     ),
     unicode_version = version,
     idna = "uts46",
@@ -206,6 +238,7 @@ normalization_profile_info <- function(check_hyphens = TRUE, use_std3 = TRUE,
     check_bidi = TRUE,
     check_joiners = TRUE,
     verify_dns_length = verify_dns_length,
+    label_length_cap = normalization_label_length_limit_cpp(cap_label_length),
     # Normalization always uses the in-tree Punycode transform, so the
     # mapping/NFC/validation pipeline is independent of whether libidn2 is
     # present (contract section 6).

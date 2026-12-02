@@ -9,14 +9,16 @@ normalization_profile_info(
   check_hyphens = TRUE,
   use_std3 = TRUE,
   verify_dns_length = TRUE,
-  unicode_version = NULL
+  unicode_version = NULL,
+  cap_label_length = TRUE
 )
 
 normalisation_profile_info(
   check_hyphens = TRUE,
   use_std3 = TRUE,
   verify_dns_length = TRUE,
-  unicode_version = NULL
+  unicode_version = NULL,
+  cap_label_length = TRUE
 )
 }
 \arguments{
@@ -27,11 +29,16 @@ flag set to report. Each defaults to \code{TRUE} (the strict profile).}
 ships, or \code{NULL} (the default) for the pinned one — pass the same value
 given to \code{\link[=host_normalize]{host_normalize()}}. The \code{unicode_version} column reports the
 resolved version, so calling with no arguments still reports the pin.}
+
+\item{cap_label_length}{Logical scalar, as for \code{\link[=host_normalize]{host_normalize()}}: \code{FALSE}
+selects the uncapped profile and requires \code{verify_dns_length = FALSE}.}
 }
 \value{
 A one-row \code{data.frame} with columns \code{profile}, \code{unicode_version},
 \code{idna}, \code{transitional}, \code{use_std3}, \code{check_hyphens}, \code{check_bidi},
-\code{check_joiners}, \code{verify_dns_length}, and \code{backend}.
+\code{check_joiners}, \code{verify_dns_length}, \code{label_length_cap}, and \code{backend}.
+\code{label_length_cap} is the longest A-label, in octets, the profile reads
+or writes: \code{1024L}, or \code{65536L} under \code{cap_label_length = FALSE}.
 }
 \description{
 Returns the stable, machine-readable identity of a normalization profile.
@@ -52,6 +59,8 @@ reported as constant columns rather than arguments.
 \examples{
 normalization_profile_info()
 normalization_profile_info(use_std3 = FALSE)
+normalization_profile_info(verify_dns_length = FALSE,
+                           cap_label_length = FALSE)
 }
 \seealso{
 \code{\link[=host_normalize]{host_normalize()}}, \code{\link[=unicode_versions]{unicode_versions()}}.

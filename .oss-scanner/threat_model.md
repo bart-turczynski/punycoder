@@ -16,7 +16,7 @@ strings marked `latin1`/`bytes`; R strings cannot contain NUL):
 - `puny_encode(x, strict)`, `puny_decode(x, strict)`: per-label RFC 3492
   codec with `xn--` framing and LDH checks, no Unicode normalization.
 - `host_normalize(x, check_hyphens, use_std3, verify_dns_length,
-  unicode_version)`: UTS #46 non-transitional mapping, NFC, label
+  unicode_version, cap_label_length)`: UTS #46 non-transitional mapping, NFC, label
   validation (CheckBidi, CheckJoiners always on), Punycode, DNS length check.
   Returns lowercase ASCII or `NA`; never throws on invalid data. `rurl` calls
   it with all three flags `FALSE` as well as with the defaults, so the relaxed
@@ -102,7 +102,9 @@ Rate by what reaches the caller. Strings are untrusted; flags are trusted.
   forbidden host code point and is passed through (see "Anything to leave
   alone").
 - **Medium**: denial of service from small untrusted input: CPU or memory
-  superlinear in input length (the codec caps labels at 1024 bytes; check
+  superlinear in input length (the codec caps labels at 1024 bytes, and
+  `host_normalize(cap_label_length = FALSE)` at 65536, where the quadratic
+  decoder's worst label costs about 17 ms (ADR-019); check
   what `host_normalize()`'s mapping and NFC passes do with long input or
   long runs of combining marks), or a crash of the R process (segfault,
   abort, uncaught C++ exception), as opposed to an R error.

@@ -80,7 +80,8 @@ acceptance criteria" means not in punycoder, not "never relevant".
 ## 2. Signature
 
 ```r
-host_normalize(x, check_hyphens = TRUE, use_std3 = TRUE, verify_dns_length = TRUE)
+host_normalize(x, check_hyphens = TRUE, use_std3 = TRUE, verify_dns_length = TRUE,
+               unicode_version = NULL, cap_label_length = TRUE)
 ```
 
 - `x`: character vector of hostnames. `NA_character_` is passed through as
@@ -92,6 +93,12 @@ host_normalize(x, check_hyphens = TRUE, use_std3 = TRUE, verify_dns_length = TRU
   (PRD §4). `CheckBidi` and `CheckJoiners` always apply and are **not** knobs.
   These are UTS #46 parameters, not a browser mode: full WHATWG host policy
   (where `beStrict = false` flips exactly these three) lives upstack in `rurl`.
+- `cap_label_length`: logical scalar, not a UTS #46 flag. `TRUE` (the default)
+  caps every A-label the function decodes or emits at 1024 octets. `FALSE`
+  selects the opt-in uncapped profile, which raises that cap to a hard ceiling
+  of 65536 octets (section 4, steps 3d and 5); it requires
+  `verify_dns_length = FALSE` and is an error otherwise, since `VerifyDnsLength`
+  already bounds every label at 63 octets (ADR-019).
 - Returns: character vector, `length(x)`, names preserved. Each element is the
   canonical lowercase ASCII A-label host, or `NA_character_` when the input is
   invalid under the profile. With `verify_dns_length = FALSE` the host may hold
@@ -148,6 +155,10 @@ encoded A-label capped at 1024 octets under `verify_dns_length = FALSE`
 (section 4, step 5; PUNY-pcjmitrh). `-v4` had shipped from `main` through
 r-universe on the same ground, so the cap takes a new token too.
 
+The uncapped profile (`cap_label_length = FALSE`, ADR-019) does not increment
+`-vN`: no existing token's results change. It appends `+no-label-cap` to the
+token, after `+no-verify-dns-length`, on the same rule as a relaxed flag.
+
 ## 4. Algorithm (normative, per element)
 
 For each non-`NA` element of `x`:
@@ -168,7 +179,9 @@ For each non-`NA` element of `x`:
       and verify it is valid and re-encodes to the identical A-label (RFC 5891
       §5.4 canonical form); a non-canonical A-label → `NA`. Validate every label
       against the profile (NFC form, `CheckHyphens`, `CheckBidi`,
-      `CheckJoiners`, STD3 for ASCII). An empty label passes this step and
+      `CheckJoiners`, STD3 for ASCII). An `xn--` label longer than 1024 octets
+      (65536 under `cap_label_length = FALSE`) is not decoded → `NA`. An empty
+      label passes this step and
       encodes to itself; an `xn--` label with an empty payload does not (it is
       a Processing error, `NA` under every flag).
 4. **Encode** every non-ASCII label back to its `xn--` A-label via Punycode
@@ -178,7 +191,10 @@ For each non-`NA` element of `x`:
    ≤ 253 octets. Violation → `NA`. With `verify_dns_length = FALSE` this step is
    skipped, except that an A-label encoded in step 4 that exceeds 1024 octets
    → `NA`. 1024 is the longest `xn--` label step 3d decodes, so every output
-   normalizes to itself (PUNY-pcjmitrh).
+   normalizes to itself (PUNY-pcjmitrh). Under `cap_label_length = FALSE` both
+   limits are 65536 octets instead, so that profile is idempotent too
+   (PUNY-usyzlrmo). 65536 bounds the decoder's worst case, which is quadratic
+   in the label's length (ADR-019).
 6. **Reassemble** labels with `.`; if "had root dot" was recorded, append one
    `.`. The result is all-lowercase ASCII.
 
@@ -260,6 +276,8 @@ Returns a one-row base `data.frame` (stable column names and types):
 | `check_hyphens` | logical | `TRUE` |
 | `check_bidi` | logical | `TRUE` |
 | `check_joiners` | logical | `TRUE` |
+| `verify_dns_length` | logical | `TRUE` |
+| `label_length_cap` | integer | `1024L`; `65536L` under `cap_label_length = FALSE` |
 | `backend` | character | diagnostic only: `"fallback"`, `"libidn2"`, or `"libidn2+fallback"` — **not** part of profile identity |
 
 `pslr::psl_version()` reads `profile` → `normalization_profile` and
@@ -295,7 +313,8 @@ recorded key describe a normalization that never happened.
   still shipped, still selectable, announced in `NEWS.md` — before it is
   dropped. Removing a version is therefore never a surprise to a caller who
   named it explicitly, and `unicode_versions()` is the check (ADR-017).
-- The relaxed flags (`check_hyphens`, `use_std3`, `verify_dns_length`) are
+- The relaxed flags (`check_hyphens`, `use_std3`, `verify_dns_length`), and
+  `cap_label_length = FALSE` on top of `verify_dns_length = FALSE`, are
   monotone: relaxing any of them must never change a result the full profile
   already accepts, only ever turn rejections into acceptances. Verified across
   every vendored IdnaTestV2 corpus, one per shipped Unicode version.

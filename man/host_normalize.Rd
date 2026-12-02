@@ -10,7 +10,8 @@ host_normalize(
   check_hyphens = TRUE,
   use_std3 = TRUE,
   verify_dns_length = TRUE,
-  unicode_version = NULL
+  unicode_version = NULL,
+  cap_label_length = TRUE
 )
 
 host_normalise(
@@ -18,7 +19,8 @@ host_normalise(
   check_hyphens = TRUE,
   use_std3 = TRUE,
   verify_dns_length = TRUE,
-  unicode_version = NULL
+  unicode_version = NULL,
+  cap_label_length = TRUE
 )
 }
 \arguments{
@@ -41,13 +43,18 @@ exception. \code{FALSE} drops these checks, as UTS #46 section 4.2 step 4 does
 when \code{VerifyDnsLength} is false: over-long labels and hosts convert, and
 empty labels are kept wherever they sit (\code{"a..b"}, \code{".a"}, \code{"a.."}). An
 A-label longer than 1024 octets, the longest one this function decodes,
-still gives \code{NA}, so every result normalizes to itself. The
+still gives \code{NA} (65536 octets under \code{cap_label_length = FALSE}), so every
+result normalizes to itself under the same arguments. The
 empty string and \code{"."} then convert to themselves, matching the
 IdnaTestV2 rows for them, whose only errors are the \code{VerifyDnsLength} ones.}
 
 \item{unicode_version}{Character scalar naming a Unicode table set this build
 ships, or \code{NULL} (the default) for the pinned one. See
 \code{\link[=unicode_versions]{unicode_versions()}}. An unshipped version is an error.}
+
+\item{cap_label_length}{Logical scalar. When \code{TRUE} (the default) an A-label,
+read or written, may be at most 1024 octets. \code{FALSE} raises that to 65536
+octets and requires \code{verify_dns_length = FALSE}; see Details.}
 }
 \value{
 A character vector the same length as \code{x}. Each element is the
@@ -98,6 +105,15 @@ profile. These are standard UTS #46 parameters, \strong{not} a browser mode:
 \code{CheckBidi} and \code{CheckJoiners} always apply and are never knobs, and full
 WHATWG host policy (where \code{beStrict = false} flips exactly these three) lives
 upstack in \code{rurl}, not here.
+
+\code{cap_label_length} is not a UTS #46 flag. It selects an opt-in profile for
+callers that follow UTS #46 ToASCII with \code{VerifyDnsLength} off for labels of
+any length, as the WHATWG URL Standard does. Under the default, an A-label
+longer than 1024 octets gives \code{NA}, whether it is the input or the output.
+\code{cap_label_length = FALSE} raises that limit to a hard ceiling of 65536
+octets, which bounds the cost of decoding. It requires
+\code{verify_dns_length = FALSE}, since \code{VerifyDnsLength} already bounds every
+label at 63 octets.
 }
 \examples{
 host_normalize(c("Example.COM", "m\u00FCnchen.de", "example.com."))
@@ -106,6 +122,10 @@ host_normalize("a_b.com", use_std3 = FALSE) # "a_b.com"
 host_normalize("a..b.com") # NA: empty label
 host_normalize("a..b.com", verify_dns_length = FALSE) # "a..b.com"
 host_normalize("example.com", unicode_version = unicode_versions()[[1L]])
+long <- paste0("\u00E9", strrep("a", 1100L))
+host_normalize(long, verify_dns_length = FALSE) # NA: over 1024 octets
+nchar(host_normalize(long, verify_dns_length = FALSE,
+                     cap_label_length = FALSE)) # 1109
 }
 \seealso{
 \code{\link[=normalization_profile_info]{normalization_profile_info()}} for the profile identity,

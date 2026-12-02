@@ -231,7 +231,8 @@ Rcpp::CharacterVector host_normalize_cpp(Rcpp::CharacterVector x,
                                          std::string unicode_version,
                                          bool check_hyphens = true,
                                          bool use_std3 = true,
-                                         bool verify_dns_length = true) {
+                                         bool verify_dns_length = true,
+                                         bool cap_label_length = true) {
     R_xlen_t n = x.size();
     Rcpp::CharacterVector out(n);
 
@@ -239,6 +240,12 @@ Rcpp::CharacterVector host_normalize_cpp(Rcpp::CharacterVector x,
     opts.check_hyphens = check_hyphens;
     opts.use_std3 = use_std3;
     opts.verify_dns_length = verify_dns_length;
+    // R refuses this combination first, with the actionable message; this is
+    // the backstop for internal callers (PUNY-usyzlrmo).
+    if (!cap_label_length && verify_dns_length) {
+        Rcpp::stop("cap_label_length = FALSE requires verify_dns_length = FALSE");
+    }
+    opts.cap_label_length = cap_label_length;
     if (!punycoder::unicode_version_from_string(unicode_version.c_str(),
                                                 opts.unicode_version)) {
         Rcpp::stop("Unsupported Unicode version: " + unicode_version);
@@ -268,6 +275,18 @@ Rcpp::CharacterVector host_normalize_cpp(Rcpp::CharacterVector x,
 std::string normalization_unicode_version_cpp() {
     return std::string(
         punycoder::unicode_version_string(punycoder::kDefaultUnicodeVersion));
+}
+
+// The longest A-label host_normalize() decodes or emits under the given
+// cap_label_length: the label_length_cap column of normalization_profile_info(),
+// read from NormalizeOptions so the column and the pipeline cannot disagree
+// (PUNY-usyzlrmo).
+//
+// [[Rcpp::export]]
+int normalization_label_length_limit_cpp(bool cap_label_length = true) {
+    punycoder::NormalizeOptions opts;
+    opts.cap_label_length = cap_label_length;
+    return static_cast<int>(opts.label_length_limit());
 }
 
 // Every shipped table set: the string the registry gives it, the string its own

@@ -70,8 +70,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // host_normalize_cpp
-Rcpp::CharacterVector host_normalize_cpp(Rcpp::CharacterVector x, std::string unicode_version, bool check_hyphens, bool use_std3, bool verify_dns_length);
-RcppExport SEXP _punycoder_host_normalize_cpp(SEXP xSEXP, SEXP unicode_versionSEXP, SEXP check_hyphensSEXP, SEXP use_std3SEXP, SEXP verify_dns_lengthSEXP) {
+Rcpp::CharacterVector host_normalize_cpp(Rcpp::CharacterVector x, std::string unicode_version, bool check_hyphens, bool use_std3, bool verify_dns_length, bool cap_label_length);
+RcppExport SEXP _punycoder_host_normalize_cpp(SEXP xSEXP, SEXP unicode_versionSEXP, SEXP check_hyphensSEXP, SEXP use_std3SEXP, SEXP verify_dns_lengthSEXP, SEXP cap_label_lengthSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -80,7 +80,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type check_hyphens(check_hyphensSEXP);
     Rcpp::traits::input_parameter< bool >::type use_std3(use_std3SEXP);
     Rcpp::traits::input_parameter< bool >::type verify_dns_length(verify_dns_lengthSEXP);
-    rcpp_result_gen = Rcpp::wrap(host_normalize_cpp(x, unicode_version, check_hyphens, use_std3, verify_dns_length));
+    Rcpp::traits::input_parameter< bool >::type cap_label_length(cap_label_lengthSEXP);
+    rcpp_result_gen = Rcpp::wrap(host_normalize_cpp(x, unicode_version, check_hyphens, use_std3, verify_dns_length, cap_label_length));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -91,6 +92,17 @@ BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     rcpp_result_gen = Rcpp::wrap(normalization_unicode_version_cpp());
+    return rcpp_result_gen;
+END_RCPP
+}
+// normalization_label_length_limit_cpp
+int normalization_label_length_limit_cpp(bool cap_label_length);
+RcppExport SEXP _punycoder_normalization_label_length_limit_cpp(SEXP cap_label_lengthSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< bool >::type cap_label_length(cap_label_lengthSEXP);
+    rcpp_result_gen = Rcpp::wrap(normalization_label_length_limit_cpp(cap_label_length));
     return rcpp_result_gen;
 END_RCPP
 }

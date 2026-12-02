@@ -10,6 +10,10 @@
 
 * punycoder now requires R >= 4.1.0, up from 3.5.0 (`SEOR-wxelnnmt`).
 
+## New features
+
+* `host_normalize(verify_dns_length = FALSE, cap_label_length = FALSE)` converts A-labels up to 65536 octets instead of 1024, for WHATWG-style callers; the default is unchanged (`PUNY-usyzlrmo`).
+
 ## Bug fixes
 
 * Under the C locale (`LC_ALL=C`), `host_normalize()`, `validate_domain()`, the codecs and the predicates now read non-ASCII input as UTF-8, as other locales do, instead of returning `NA` or `FALSE` (`PUNY-slkxnbzu`).

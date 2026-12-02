@@ -264,7 +264,8 @@ std::string punycode_encode_label_fallback(const std::string& label) {
 }
 
 std::string punycode_decode_label_fallback(const std::string& label,
-                                           bool require_ldh_basic) {
+                                           bool require_ldh_basic,
+                                           size_t max_length) {
     if (!starts_with_xn_prefix(label)) {
         return label;  // # nocov (decode is only dispatched for xn-- labels)
     }
@@ -275,8 +276,10 @@ std::string punycode_decode_label_fallback(const std::string& label,
     // reference decoder must not rely on that for callers that reach it
     // directly: under verify_dns_length = FALSE, host_normalize() decodes
     // xn-- labels with no other length cap (PUNY-pcjmitrh), and backend
-    // parity comparisons call it too.
-    if (label.size() > kMaxLabelLength) {
+    // parity comparisons call it too. max_length exceeds kMaxLabelLength only
+    // for host_normalize(cap_label_length = FALSE), and never exceeds
+    // kMaxUncappedLabelLength, the bound measured for this loop (PUNY-usyzlrmo).
+    if (label.size() > max_length) {
         throw_error(ErrorCode::label_length_limit);
     }
 
