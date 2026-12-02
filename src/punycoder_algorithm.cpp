@@ -160,7 +160,8 @@ EncodingInput prepare_encode_input(const std::string& label) {
 // encoder is O(n log n) since PUNY-yndiwtxb, so a timing can no longer tell an
 // early rejection from a full encode whose output is then discarded. Plain,
 // not atomic: R calls in on one thread. Readers take a difference, so the
-// starting value and an eventual wrap do not matter.
+// starting value does not matter. It counts entries to this fallback encoder
+// (ASCII labels that return early included), not libidn2 encodes.
 std::size_t encode_calls = 0;
 
 }  // namespace
