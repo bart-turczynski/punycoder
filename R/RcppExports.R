@@ -37,3 +37,7 @@ unicode_versions_cpp <- function() {
     .Call(`_punycoder_unicode_versions_cpp`)
 }
 
+encode_call_count_cpp <- function() {
+    .Call(`_punycoder_encode_call_count_cpp`)
+}
+

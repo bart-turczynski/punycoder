@@ -24,6 +24,7 @@ extern SEXP _punycoder_host_normalize_cpp(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP _punycoder_normalization_label_length_limit_cpp(SEXP);
 extern SEXP _punycoder_normalization_unicode_version_cpp(void);
 extern SEXP _punycoder_unicode_versions_cpp(void);
+extern SEXP _punycoder_encode_call_count_cpp(void);
 
 static const R_CallMethodDef CallEntries[] = {
     {"_punycoder_puny_encode_cpp", (DL_FUNC) &_punycoder_puny_encode_cpp, 2},
@@ -35,6 +36,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_punycoder_normalization_label_length_limit_cpp", (DL_FUNC) &_punycoder_normalization_label_length_limit_cpp, 1},
     {"_punycoder_normalization_unicode_version_cpp", (DL_FUNC) &_punycoder_normalization_unicode_version_cpp, 0},
     {"_punycoder_unicode_versions_cpp", (DL_FUNC) &_punycoder_unicode_versions_cpp, 0},
+    {"_punycoder_encode_call_count_cpp", (DL_FUNC) &_punycoder_encode_call_count_cpp, 0},
     {NULL, NULL, 0}
 };
 

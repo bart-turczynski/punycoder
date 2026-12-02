@@ -111,6 +111,16 @@ expect_rate_at_least <- function(fn, input, minimum_rate) {
 # inputs hold about the same number of characters: then both clear
 # benchmark_seconds()'s timer floor together, and neither can skip on a fast
 # build while the other measures.
+# How many times the Punycode encoder ran while `expr` was evaluated. Timing
+# cannot tell a label rejected before encoding from one encoded and then
+# rejected, since the encoder is O(n log n) (PUNY-yndiwtxb); this can
+# (PUNY-vfmujwzc).
+encoder_calls <- function(expr) {
+  before <- punycoder:::.encode_call_count()
+  force(expr)
+  punycoder:::.encode_call_count() - before
+}
+
 expect_cost_per_char_stable <- function(fn, short, long, tolerance = 4,
                                         copies = 4000L, long_copies = copies) {
   short_input <- rep(short, copies)
@@ -200,15 +210,30 @@ test_that("an over-long non-ASCII label is rejected in linear time", {
   # O(n * distinct non-basic code points), before the 63/253-octet check that
   # rejects the result: a 96 KB label of 32,000 distinct Hangul and CJK code
   # points took 1.7 s on an -O2 build to come back NA. The encoder is now
-  # O(n log n) (PUNY-yndiwtxb), so this test still bounds the time of the
-  # early-rejection path but no longer proves that the rejection happens
-  # before encoding; that is tracked separately.
+  # O(n log n) (PUNY-yndiwtxb), so the timings below would pass even if the
+  # label were encoded first; the encoder call count is what proves it is
+  # not (PUNY-vfmujwzc).
   cjk <- c(0xAC00 + 0:11171, 0x4E00 + 0:20827) # Hangul syllables, then CJK
   short <- intToUtf8(cjk[seq(1L, 32000L, by = 16L)])
   long <- intToUtf8(cjk[seq_len(32000L)])
   expect_identical(nchar(long), 32000L)
 
   expect_identical(host_normalize(long), NA_character_)
+  expect_identical(encoder_calls(host_normalize(long)), 0)
+  # The control: a label within the bounds is encoded, and the count sees it.
+  expect_identical(encoder_calls(host_normalize(intToUtf8(cjk[1:10]))), 1)
+  # Three bounds stop this label before encoding: the host's 253, the
+  # label's 59 and the 1020-code-point A-label cap, so it stays at 0 calls
+  # until all three are gone. The 59 is pinned on its own in the last test
+  # below and the 1020 in the test before it; this pins the 253. Five labels
+  # of 59 code points each pass the label bound, and their 299 code points
+  # fail the host bound, so none of the five is encoded.
+  many <- paste(rep(intToUtf8(cjk[1:59]), 5L), collapse = ".")
+  expect_identical(host_normalize(many), NA_character_)
+  expect_identical(encoder_calls(host_normalize(many)), 0)
+  expect_identical(
+    encoder_calls(host_normalize(many, verify_dns_length = FALSE)), 5
+  )
 
   # Loose absolute bound, as for the combining-mark run in test-normalize.R:
   # it failed at -O0 against the old quadratic encoder and passes with a wide
@@ -298,6 +323,9 @@ test_that("a label over 1020 code points is rejected before encoding", {
 
   expect_false(is.na(relaxed(short)))
   expect_identical(relaxed(long), NA_character_)
+  # Not encoded at all (PUNY-vfmujwzc); the short label is.
+  expect_identical(encoder_calls(relaxed(long)), 0)
+  expect_identical(encoder_calls(relaxed(short)), 1)
 
   # 320 short labels against one long one: 32,000 characters each.
   expect_cost_per_char_stable(
@@ -326,6 +354,12 @@ test_that("a non-ASCII label over 59 code points is rejected before encoding", {
   expect_identical(host_normalize(long), NA_character_)
   # It is NA for its length alone: with the length check off it encodes.
   expect_gt(nchar(host_normalize(long, verify_dns_length = FALSE)), 63L)
+  # And with the check on it is not encoded at all (PUNY-vfmujwzc): the cost
+  # ratio below can only suggest that, the encoder call count proves it.
+  expect_identical(encoder_calls(host_normalize(long)), 0)
+  expect_identical(
+    encoder_calls(host_normalize(long, verify_dns_length = FALSE)), 1
+  )
 
   # 10,000 short hosts against 400 long ones: 100,000 characters each.
   expect_cost_per_char_stable(
