@@ -96,7 +96,7 @@ host_normalize(x, check_hyphens = TRUE, use_std3 = TRUE, verify_dns_length = TRU
 - `cap_label_length`: logical scalar, not a UTS #46 flag. `TRUE` (the default)
   caps every A-label the function decodes or emits at 1024 octets. `FALSE`
   selects the opt-in uncapped profile, which raises that cap to a hard ceiling
-  of 65536 octets (section 4, steps 3d and 5); it requires
+  of 16384 octets (section 4, steps 3d and 5); it requires
   `verify_dns_length = FALSE` and is an error otherwise, since `VerifyDnsLength`
   already bounds every label at 63 octets (ADR-019).
 - Returns: character vector, `length(x)`, names preserved. Each element is the
@@ -180,20 +180,23 @@ For each non-`NA` element of `x`:
       §5.4 canonical form); a non-canonical A-label → `NA`. Validate every label
       against the profile (NFC form, `CheckHyphens`, `CheckBidi`,
       `CheckJoiners`, STD3 for ASCII). An `xn--` label longer than 1024 octets
-      (65536 under `cap_label_length = FALSE`) is not decoded → `NA`. An empty
+      (16384 under `cap_label_length = FALSE`) is not decoded → `NA`. An empty
       label passes this step and
       encodes to itself; an `xn--` label with an empty payload does not (it is
       a Processing error, `NA` under every flag).
 4. **Encode** every non-ASCII label back to its `xn--` A-label via Punycode
-   (RFC 3492). ASCII labels are emitted lowercased.
+   (RFC 3492). ASCII labels are emitted lowercased. Punycode arithmetic, here
+   and in step 3d, overflows past 2^31 - 1, as in punycode.js, ICU and
+   libidn2; an overflow → `NA`. Only labels past 1024 octets can reach it with
+   an otherwise valid result (ADR-019).
 5. **Length verification** (`VerifyDnsLength`, UTS #46 §4.2 step 4): each
    A-label 1–63 octets, so an empty label is rejected here; total joined length
    ≤ 253 octets. Violation → `NA`. With `verify_dns_length = FALSE` this step is
    skipped, except that an A-label encoded in step 4 that exceeds 1024 octets
    → `NA`. 1024 is the longest `xn--` label step 3d decodes, so every output
    normalizes to itself (PUNY-pcjmitrh). Under `cap_label_length = FALSE` both
-   limits are 65536 octets instead, so that profile is idempotent too
-   (PUNY-usyzlrmo). 65536 bounds the decoder's worst case, which is quadratic
+   limits are 16384 octets instead, so that profile is idempotent too
+   (PUNY-usyzlrmo). 16384 bounds the decoder's worst case, which is quadratic
    in the label's length (ADR-019).
 6. **Reassemble** labels with `.`; if "had root dot" was recorded, append one
    `.`. The result is all-lowercase ASCII.
@@ -277,7 +280,7 @@ Returns a one-row base `data.frame` (stable column names and types):
 | `check_bidi` | logical | `TRUE` |
 | `check_joiners` | logical | `TRUE` |
 | `verify_dns_length` | logical | `TRUE` |
-| `label_length_cap` | integer | `1024L`; `65536L` under `cap_label_length = FALSE` |
+| `label_length_cap` | integer | `1024L`; `16384L` under `cap_label_length = FALSE` |
 | `backend` | character | diagnostic only: `"fallback"`, `"libidn2"`, or `"libidn2+fallback"` — **not** part of profile identity |
 
 `pslr::psl_version()` reads `profile` → `normalization_profile` and
@@ -300,10 +303,15 @@ recorded key describe a normalization that never happened.
 ## 8. Versioning
 
 - Changing any section 3 parameter, the section 4 algorithm, or the pinned
-  Unicode data is a behavior change: increment the `-vN` profile revision, bump
+  Unicode data is a behavior change that alters an existing token's results:
+  increment the `-vN` profile revision, bump
   the punycoder version, record old/new `unicode_version` in `NEWS.md`, and
   trigger a `pslr` compatibility review before `pslr` raises its accepted
   punycoder version.
+- **Adding** an opt-in profile that no existing call reaches, as
+  `cap_label_length = FALSE` (ADR-019), is not that change either: every
+  existing token keeps its results, and the new profile gets its own tag
+  (section 3).
 - **Adding** a table set to a build is not that change: the pin does not move,
   no default-path result changes, and the existing `profile` token is unaffected.
   It is additive surface, reported by `unicode_versions()`.

@@ -103,8 +103,8 @@ Rate by what reaches the caller. Strings are untrusted; flags are trusted.
   alone").
 - **Medium**: denial of service from small untrusted input: CPU or memory
   superlinear in input length (the codec caps labels at 1024 bytes, and
-  `host_normalize(cap_label_length = FALSE)` at 65536, where the quadratic
-  decoder's worst label costs about 17 ms (ADR-019); check
+  `host_normalize(cap_label_length = FALSE)` at 16384, where the quadratic
+  decoder's worst label costs about 4 ms (ADR-019); check
   what `host_normalize()`'s mapping and NFC passes do with long input or
   long runs of combining marks), or a crash of the R process (segfault,
   abort, uncaught C++ exception), as opposed to an R error.

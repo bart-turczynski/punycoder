@@ -43,7 +43,7 @@ exception. \code{FALSE} drops these checks, as UTS #46 section 4.2 step 4 does
 when \code{VerifyDnsLength} is false: over-long labels and hosts convert, and
 empty labels are kept wherever they sit (\code{"a..b"}, \code{".a"}, \code{"a.."}). An
 A-label longer than 1024 octets, the longest one this function decodes,
-still gives \code{NA} (65536 octets under \code{cap_label_length = FALSE}), so every
+still gives \code{NA} (16384 octets under \code{cap_label_length = FALSE}), so every
 result normalizes to itself under the same arguments. The
 empty string and \code{"."} then convert to themselves, matching the
 IdnaTestV2 rows for them, whose only errors are the \code{VerifyDnsLength} ones.}
@@ -53,7 +53,7 @@ ships, or \code{NULL} (the default) for the pinned one. See
 \code{\link[=unicode_versions]{unicode_versions()}}. An unshipped version is an error.}
 
 \item{cap_label_length}{Logical scalar. When \code{TRUE} (the default) an A-label,
-read or written, may be at most 1024 octets. \code{FALSE} raises that to 65536
+read or written, may be at most 1024 octets. \code{FALSE} raises that to 16384
 octets and requires \code{verify_dns_length = FALSE}; see Details.}
 }
 \value{
@@ -110,7 +110,7 @@ upstack in \code{rurl}, not here.
 callers that follow UTS #46 ToASCII with \code{VerifyDnsLength} off for labels of
 any length, as the WHATWG URL Standard does. Under the default, an A-label
 longer than 1024 octets gives \code{NA}, whether it is the input or the output.
-\code{cap_label_length = FALSE} raises that limit to a hard ceiling of 65536
+\code{cap_label_length = FALSE} raises that limit to a hard ceiling of 16384
 octets, which bounds the cost of decoding. It requires
 \code{verify_dns_length = FALSE}, since \code{VerifyDnsLength} already bounds every
 label at 63 octets.

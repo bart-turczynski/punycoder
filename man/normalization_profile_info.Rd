@@ -38,7 +38,7 @@ A one-row \code{data.frame} with columns \code{profile}, \code{unicode_version},
 \code{idna}, \code{transitional}, \code{use_std3}, \code{check_hyphens}, \code{check_bidi},
 \code{check_joiners}, \code{verify_dns_length}, \code{label_length_cap}, and \code{backend}.
 \code{label_length_cap} is the longest A-label, in octets, the profile reads
-or writes: \code{1024L}, or \code{65536L} under \code{cap_label_length = FALSE}.
+or writes: \code{1024L}, or \code{16384L} under \code{cap_label_length = FALSE}.
 }
 \description{
 Returns the stable, machine-readable identity of a normalization profile.

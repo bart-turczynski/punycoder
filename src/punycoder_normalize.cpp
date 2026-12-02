@@ -389,8 +389,10 @@ struct Normalizer {
         if (has_non_ascii(utf8)) {
             try {
                 out = punycode_encode_label_fallback(utf8);
-            } catch (const PunycoderError&) {  // # nocov
-                return false;  // # nocov (already-validated label cannot fail encode)
+            } catch (const PunycoderError&) {
+                // punycode_overflow: a label long enough to push a delta past
+                // 2^31 - 1, reachable only under cap_label_length = FALSE.
+                return false;
             }
             if (out.size() > limit) return false;
         } else {

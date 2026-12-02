@@ -17,15 +17,24 @@ constexpr uint32_t kInitialBias = 72;
 constexpr uint32_t kInitialN = 128;
 constexpr char kDelimiter = '-';
 
+// RFC 3492 section 6.4 leaves the integer size to the implementation; 32-bit
+// signed, as in the RFC's sample code, punycode.js, ICU, ada and libidn2, is
+// the one every peer shares. The values below are carried in 64 bits but
+// bounded here, so a delta, i or w past 2^31 - 1 is punycode_overflow, as it
+// is for them. Labels up to kMaxLabelLength cannot reach the bound with a
+// valid result; host_normalize(cap_label_length = FALSE)'s can (PUNY-usyzlrmo):
+// without it, "a" x 25000 then U+3134A encoded to an A-label browsers reject.
+constexpr uint64_t kMaxPunycodeInt = 0x7FFFFFFF;
+
 inline uint64_t checked_add_u64(uint64_t a, uint64_t b) {
-    if (a > std::numeric_limits<uint64_t>::max() - b) {
-        throw_error(ErrorCode::punycode_overflow);  // # nocov (64-bit overflow guard)
+    if (b > kMaxPunycodeInt || a > kMaxPunycodeInt - b) {
+        throw_error(ErrorCode::punycode_overflow);
     }
     return a + b;
 }
 
 inline uint64_t checked_mul_u64(uint64_t a, uint64_t b) {
-    if (b != 0 && a > std::numeric_limits<uint64_t>::max() / b) {
+    if (b != 0 && a > kMaxPunycodeInt / b) {
         throw_error(ErrorCode::punycode_overflow);
     }
     return a * b;
@@ -256,7 +265,7 @@ std::string punycode_encode_label_fallback(const std::string& label) {
         }
         next = group_end;
 
-        ++delta;
+        delta = checked_add_u64(delta, 1);
         ++n;
     }
 

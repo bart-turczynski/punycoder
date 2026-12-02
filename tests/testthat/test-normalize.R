@@ -486,25 +486,45 @@ test_that("cap_label_length = FALSE converts A-labels over 1024 octets", {
   expect_identical(uncapped(short), capped(short))
 })
 
-test_that("cap_label_length = FALSE stops at 65536 octets, both ways", {
+test_that("cap_label_length = FALSE stops at 16384 octets, both ways", {
   # PUNY-usyzlrmo. The ceiling bounds the decoder's O(n^2) insert loop; the
   # encode side applies it too, so the profile stays idempotent. U+00E9 then
-  # 65525 "a" encodes to exactly 65536 octets; one more "a" to 65537. Both
+  # 16374 "a" encodes to exactly 16384 octets; one more "a" to 16385. Both
   # A-labels were checked against Python's RFC 3492 "punycode" codec.
   uncapped <- function(x) {
     host_normalize(x, verify_dns_length = FALSE, cap_label_length = FALSE)
   }
-  at_ceiling <- paste0("é", strrep("a", 65525L))
-  over_ceiling <- paste0("é", strrep("a", 65526L))
+  at_ceiling <- paste0("é", strrep("a", 16374L))
+  over_ceiling <- paste0("é", strrep("a", 16375L))
 
   first <- uncapped(at_ceiling)
-  expect_identical(first, paste0("xn--", strrep("a", 65525L), "-9r037c"))
-  expect_identical(nchar(first), 65536L)
+  expect_identical(first, paste0("xn--", strrep("a", 16374L), "-9t71l"))
+  expect_identical(nchar(first), 16384L)
   expect_identical(uncapped(first), first)
 
   expect_identical(uncapped(over_ceiling), NA_character_)
-  over_alabel <- paste0("xn--", strrep("a", 65526L), "-9u037c")
+  over_alabel <- paste0("xn--", strrep("a", 16375L), "-9w71l")
   expect_identical(uncapped(over_alabel), NA_character_)
+})
+
+test_that("Punycode arithmetic stops at 2^31 - 1, as browsers' does", {
+  # PUNY-usyzlrmo. RFC 3492 leaves the integer size open; punycode.js, ICU,
+  # ada and libidn2 all overflow past 2^31 - 1, and labels under the uncapped
+  # profile are long enough to get there. "a" x 10660 then U+3134A encodes in
+  # punycode.js to the A-label below; with one more "a" it throws "Overflow:
+  # input needs wider integers to process". The over-bound A-label is the one
+  # Python's arbitrary-precision codec gives.
+  uncapped <- function(x) {
+    host_normalize(x, verify_dns_length = FALSE, cap_label_length = FALSE)
+  }
+  last <- intToUtf8(0x3134AL)
+  at_bound <- paste0("xn--", strrep("a", 10660L), "-n143046o")
+  expect_identical(uncapped(paste0(strrep("a", 10660L), last)), at_bound)
+  expect_identical(uncapped(at_bound), at_bound)
+
+  expect_identical(uncapped(paste0(strrep("a", 10661L), last)), NA_character_)
+  over_bound <- paste0("xn--", strrep("a", 10661L), "-hh99146o")
+  expect_identical(uncapped(over_bound), NA_character_)
 })
 
 test_that("cap_label_length = FALSE requires verify_dns_length = FALSE", {
@@ -688,7 +708,7 @@ test_that("normalization_profile_info reports identity for a flag set", {
     normalization_profile_info(
       verify_dns_length = FALSE, cap_label_length = FALSE
     )$label_length_cap,
-    65536L
+    16384L
   )
 
   # Fixed (non-knob) columns never move.

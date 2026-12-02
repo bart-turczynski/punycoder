@@ -253,26 +253,26 @@ test_that("the uncapped profile's worst decode stays bounded", {
   skip_on_cran()
 
   # PUNY-usyzlrmo. The decoder inserts each code point into a vector, O(n^2)
-  # at worst: distinct code points in descending order, so every insert lands
-  # at the front. The 65536-octet ceiling bounds one label; this one is
-  # 22,120 descending CJK Extension B code points, a 65,481-octet A-label,
-  # about 17 ms per pass on an -O2 build. Because no label may exceed the
-  # ceiling, a host's cost grows linearly with its label count.
+  # at worst. The costliest label is a long basic run followed by one-digit
+  # inserts that each shift nearly all of it: at the 16384-octet ceiling,
+  # 8189 basic letters, the delimiter, then 8190 digits, about 4 ms per pass
+  # on an -O2 build. It is NA, but only once fully decoded. Because no label
+  # may exceed the ceiling, a host's cost grows linearly with its label count.
   uncapped <- function(x) {
     host_normalize(x, verify_dns_length = FALSE, cap_label_length = FALSE)
   }
-  worst <- uncapped(intToUtf8(0x20000L + rev(seq_len(22120L))))
-  expect_identical(nchar(worst), 65481L)
-  expect_identical(uncapped(worst), worst)
+  worst <- paste0("xn--", strrep("a", 8189L), "-", strrep("a", 8190L))
+  expect_identical(nchar(worst), 16384L)
+  expect_identical(uncapped(worst), NA_character_)
 
   # Loose absolute bound, as above. Not a benchmark.
   elapsed <- system.time(uncapped(worst))[["elapsed"]]
-  expect_lt(elapsed, 1)
+  expect_lt(elapsed, 0.5)
 
-  # 20 such labels in one host cost 20 times one, not 400 times.
+  # 64 such labels in one host, about 1 MB, cost 64 times one, not 4096.
   expect_cost_per_char_stable(
-    uncapped, worst, paste(rep(worst, 20L), collapse = "."),
-    copies = 20L, long_copies = 1L
+    uncapped, worst, paste(rep(worst, 64L), collapse = "."),
+    copies = 64L, long_copies = 1L
   )
 })
 

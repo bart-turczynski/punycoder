@@ -782,21 +782,34 @@ build with the cap removed: a 48 KB A-label took 25 ms, 231 KB 172 ms, 1 MB
 than a change to the `-v5` default or to what `verify_dns_length` means (owner,
 2026-12-01, after a second opinion; API and ceiling, owner 2026-12-02). It
 raises the cap on both the decode and the encode side to
-`kMaxUncappedLabelLength` = 65536 octets, so the profile stays idempotent, and
+`kMaxUncappedLabelLength` = 16384 octets, so the profile stays idempotent, and
 it requires `verify_dns_length = FALSE`: with `VerifyDnsLength` on, every label
 is already bounded at 63 octets, and the flag would mint a distinct token for
 an identical normalization. The token gains `+no-label-cap`, and
 `normalization_profile_info()` gains a `label_length_cap` column (1024 or
-65536), read from the C++ options so the column and the pipeline cannot
+16384), read from the C++ options so the column and the pipeline cannot
 disagree. It is not a `-vN` bump: no existing token's results change.
 
-At 65536 octets the worst label costs about 17 ms per pass, and because no
-label may exceed it, a host's cost grows linearly with its label count. It is
-far above any URL host. An O(n log n) decoder (an offline order-statistic
-pass, as PUNY-yndiwtxb did for the encoder) would allow a ceiling in the
-megabytes; it was deferred as extra scope on a release blocker. A logical flag
-was chosen over an integer `max_label_length`, since every distinct integer
-would be a distinct profile token.
+The ceiling was first set at 65536, on a measured worst case of descending
+code points (17 ms per label). Review found a costlier shape: a long basic run
+followed by one-digit inserts that each shift nearly all of it, 65 ms per
+65536-octet label and 1.03 s for a 1 MB host, against 0.037 s under the
+1024-octet default. The owner lowered the ceiling to 16384 (2026-12-02): the
+worst label costs about 4 ms, a 1 MB host 0.27 s, and because no label may
+exceed it, a host's cost grows linearly with its label count. It is far above
+any URL host, and servers commonly cap a whole request line at 8 KB. An
+O(n log n) decoder (an offline order-statistic pass, as PUNY-yndiwtxb did for
+the encoder) would allow a ceiling in the megabytes; it was deferred as extra
+scope on a release blocker. A logical flag was chosen over an integer
+`max_label_length`, since every distinct integer would be a distinct profile
+token.
+
+Labels this long also reach Punycode deltas past 2^31, which no label under
+1024 octets can with a valid result. RFC 3492 leaves the integer size open;
+punycode.js, ICU, ada and libidn2 all overflow at 2^31 - 1. The fallback
+codec now bounds delta, i and w there too (owner, 2026-12-02), so the
+uncapped profile rejects what browsers reject: "a" x 10660 then U+3134A
+converts, and one more "a" is `NA`, matching punycode.js exactly.
 
 **Consequences.** `rurl` passes `cap_label_length = FALSE` with
 `verify_dns_length = FALSE` to follow WHATWG for labels up to the ceiling

@@ -85,6 +85,33 @@ test_that("host_normalize matches UTS-46 IdnaTestV2 for each shipped version", {
   check_hyphens = c("xn--xn--a--gua.pt", "xn--xn---epa")
 )
 
+test_that("cap_label_length = FALSE changes no IdnaTestV2 result", {
+  # PUNY-usyzlrmo, contract section 8 (monotone). No corpus label reaches
+  # 1024 octets, so lifting the cap must leave every row as it was, under
+  # each combination of the other two flags it can be paired with.
+  for (version in unicode_versions()) {
+    path <- idna_fixture_path(version)
+    skip_if(!nzchar(path),
+            paste("IdnaTestV2 fixture not installed for", version))
+
+    df <- idna_load_v2(path)
+    for (check_hyphens in c(TRUE, FALSE)) {
+      for (use_std3 in c(TRUE, FALSE)) {
+        run <- function(cap) {
+          host_normalize(df$source, check_hyphens = check_hyphens,
+                         use_std3 = use_std3, verify_dns_length = FALSE,
+                         unicode_version = version, cap_label_length = cap)
+        }
+        expect_identical(
+          run(FALSE), run(TRUE),
+          info = paste("check_hyphens", check_hyphens, "use_std3", use_std3,
+                       "under Unicode", version)
+        )
+      }
+    }
+  }
+})
+
 test_that("relaxing a UTS-46 flag stays bounded against IdnaTestV2", {
   for (version in unicode_versions()) {
     path <- idna_fixture_path(version)

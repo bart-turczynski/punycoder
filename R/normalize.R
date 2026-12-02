@@ -45,7 +45,7 @@
 #' callers that follow UTS #46 ToASCII with `VerifyDnsLength` off for labels of
 #' any length, as the WHATWG URL Standard does. Under the default, an A-label
 #' longer than 1024 octets gives `NA`, whether it is the input or the output.
-#' `cap_label_length = FALSE` raises that limit to a hard ceiling of 65536
+#' `cap_label_length = FALSE` raises that limit to a hard ceiling of 16384
 #' octets, which bounds the cost of decoding. It requires
 #' `verify_dns_length = FALSE`, since `VerifyDnsLength` already bounds every
 #' label at 63 octets.
@@ -66,7 +66,7 @@
 #'   when `VerifyDnsLength` is false: over-long labels and hosts convert, and
 #'   empty labels are kept wherever they sit (`"a..b"`, `".a"`, `"a.."`). An
 #'   A-label longer than 1024 octets, the longest one this function decodes,
-#'   still gives `NA` (65536 octets under `cap_label_length = FALSE`), so every
+#'   still gives `NA` (16384 octets under `cap_label_length = FALSE`), so every
 #'   result normalizes to itself under the same arguments. The
 #'   empty string and `"."` then convert to themselves, matching the
 #'   IdnaTestV2 rows for them, whose only errors are the `VerifyDnsLength` ones.
@@ -74,7 +74,7 @@
 #'   ships, or `NULL` (the default) for the pinned one. See
 #'   [unicode_versions()]. An unshipped version is an error.
 #' @param cap_label_length Logical scalar. When `TRUE` (the default) an A-label,
-#'   read or written, may be at most 1024 octets. `FALSE` raises that to 65536
+#'   read or written, may be at most 1024 octets. `FALSE` raises that to 16384
 #'   octets and requires `verify_dns_length = FALSE`; see Details.
 #' @return A character vector the same length as `x`. Each element is the
 #'   canonical lowercase ASCII A-label host, or `NA_character_` when the input
@@ -210,7 +210,7 @@ unicode_versions <- function() {
 #'   `idna`, `transitional`, `use_std3`, `check_hyphens`, `check_bidi`,
 #'   `check_joiners`, `verify_dns_length`, `label_length_cap`, and `backend`.
 #'   `label_length_cap` is the longest A-label, in octets, the profile reads
-#'   or writes: `1024L`, or `65536L` under `cap_label_length = FALSE`.
+#'   or writes: `1024L`, or `16384L` under `cap_label_length = FALSE`.
 #' @seealso [host_normalize()], [unicode_versions()].
 #' @examples
 #' normalization_profile_info()

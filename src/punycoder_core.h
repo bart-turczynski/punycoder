@@ -106,13 +106,14 @@ constexpr std::size_t kMaxLabelLength = 1024;
 
 // The hard ceiling for host_normalize(cap_label_length = FALSE), the opt-in
 // profile with neither kMaxLabelLength cap (PUNY-usyzlrmo). The decoder's
-// insert loop is O(n^2) at worst (code points in descending order, so every
-// insert lands at the front): measured on an -O2 build, a 48 KB A-label took
-// 25 ms, 231 KB 172 ms, 1 MB 2.7 s. At 65536 octets the worst label costs
-// about 17 ms, and a host's total cost stays linear in its length, since no
-// label may exceed this. That is far above any URL host. Both sides use it,
-// as kMaxLabelLength above, so that profile stays idempotent too.
-constexpr std::size_t kMaxUncappedLabelLength = 65536;
+// insert loop is O(n^2). Its worst case is a long run of basic code points
+// followed by one-digit inserts that each shift nearly all of them:
+// "xn--" + 32765 letters + "-" + 32766 letters, 65536 octets, took 65 ms on an
+// -O2 build. At 16384 octets the worst label costs a sixteenth of that, about
+// 4 ms, and a host's total cost stays linear in its length, since no label may
+// exceed this. That is far above any URL host. Both sides use it, as
+// kMaxLabelLength above, so that profile stays idempotent too.
+constexpr std::size_t kMaxUncappedLabelLength = 16384;
 
 bool starts_with_xn_prefix(const std::string& label);
 std::string punycode_encode_label_fallback(const std::string& label);
