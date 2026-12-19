@@ -92,7 +92,8 @@ test_that("hard dependencies report only allow-listed OSS Index advisories", {
         "are absent, so Sonatype Guide would reject every request with HTTP ",
         "401 and this job would report success having audited nothing. Add ",
         "both as CI/CD variables (project Settings > CI/CD > Variables); the ",
-        "commands are in the `security-audit` job in .gitlab-ci.yml."
+        "`security-audit` job of fleet-ci's CI template, which .gitlab-ci.yml ",
+        "includes, reads them."
       )
     }
     # Deliberately no skip_if_offline() on this path: a network the job cannot
