@@ -101,8 +101,8 @@ repository:
         results: {}
         comment: |
           Audit of the dependency closure against the OSV database (osv.dev).
-          No account or secrets required. Runs as the `osv-audit` job in
-          .gitlab-ci.yml on the weekly dependency-audit pipeline schedule.
+          No account or secrets required. Runs as fleet-ci's `osv-audit` job
+          in T2, on the weekly deep-check schedule.
       - name: Sonatype Guide (OSS Index API)
         type: SCA
         rulesets:
