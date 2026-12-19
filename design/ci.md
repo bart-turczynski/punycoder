@@ -85,7 +85,13 @@ These live in GitLab's project settings, so a clone does not carry them:
 - **`NOT_CRAN=true` in T1 and the T2 check legs.** The performance
   throughput floors in `test-performance.R` run there, and the T2 check legs
   also run `test-osv.R` (network); T1 excludes `test-osv.R` and
-  `test-security.R` (`.fleet-ci.yml`'s `exclude_tests`).
+  `test-security.R` (`.fleet-ci.yml`'s `exclude_tests`). `test-security.R`
+  holds only the credentialed OSS Index audit; the offline allow-list tests
+  are in `test-security-allowlist.R`, which T1 runs. The template drops
+  `OSSINDEX_USER` and `OSSINDEX_TOKEN` in every job except
+  `security-audit`, the one job that sets `OSSINDEX_AUDIT_REQUIRED`, so the
+  audit skips in the T2 check legs and `t3-manual` and calls OSS Index only
+  in `security-audit`.
 - **Pandoc** comes from the fleet image (`.fleet-ci/toolchain`, 3.10), which
   reproduces the committed `README.md`. `scripts/check-toolchain.R` checks a
   local pandoc against it, so a local `build_readme()` writes what the gate
