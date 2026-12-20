@@ -123,28 +123,18 @@ Branch pushes, merge requests and pushes to `main` create no pipeline. CI runs f
 
 ## Repo conventions
 
-- Git follows the house `agent-workflow` skill. fp tracks issues, and status changes stay decoupled from git (the `fp` skill's `references/decoupling.md`).
+- Git follows the house `agent-workflow` skill.
 - `NEWS.md` lists only what a package user acts on or notices (behavior, API, dependencies, requirements, installation), each bullet one terse line: one source line, at most 32 words.
   Where a standard decides the change, cite the clause in a few words ("UTS #46 §4.1"), not the reasoning; at most one issue or MR reference, in parentheses, at the end.
   No housekeeping bullets (CI, gates, lint, spelling, badges, metadata, agent files) and no `## Internal` section. The `news-terse` pre-push hook (`scripts/check-news.py`) enforces it.
 - `dev/` holds off-CRAN planning and development notes (e.g. `dev/user_story.md`). It's excluded from the package build via `.Rbuildignore`; put any new dev-only docs here rather than at repo root.
 - `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `THIRD_PARTY_NOTICES.md`, `README.Rmd`, `_pkgdown.yml`, and generated artifacts (`*.Rcheck`, `*.tar.gz`, `*coverage.html`, `lib/`, `README.html`) are all `.Rbuildignore`d — never commit a coverage HTML or a built `.tar.gz`.
 
-### The tracker is not in git unless it is snapshotted
+### Issue tracker
 
-`.fp/` is gitignored, so the issue tracker is a local database that no commit, no clone and no bundle has ever contained — while `DECISIONS.md`, this file and the test suite all cite `PUNY-*` ids as the reasoning behind what they assert. Regenerate the one copy that is in git with:
+Since 2026-12-20 punycoder's issues live in [GitLab Issues](https://gitlab.com/bart-turczynski/punycoder/-/work_items); cross-repository work: seor's tracker. New issue: `confidential=true`; one status label, `status-todo` or `status-in-progress`. fp is a read-only archive: moved issues carry their fp ID, and a `PUNY-*` id cited in the tree resolves to its GitLab issue when it was open at the move, else to the fp archive. The committed fp copy, `dev/tracker-snapshot.md`, and its script were deleted on 2026-12-20; the last copy is in git history (`git show 6690141:dev/tracker-snapshot.md`).
 
-```bash
-sh data-raw/snapshot-tracker.sh
-```
-
-It writes `dev/tracker-snapshot.md`, per the `dev/` convention above. Not `docs/`: that path is the generated pkgdown site and is gitignored, so a snapshot written there would reach no commit and be deleted by the next clean `build_site()`.
-
-`fp` stays authoritative — nothing reads the snapshot back, `fp context <id>` is still the way to read an issue, and **every run overwrites the file wholesale**, so hand-edits to it are lost.
-
-**Refresh it in a session that commits, not on closure.** An earlier rule tied the refresh to closing an issue, and it could not hold (PUNY-lezxwoov): an issue closes only after its merge request lands, often from a session that writes the tracker and never commits, and a commit triggered by a status change is the git side effect the decoupling rule forbids. pslr and raddr never had that trigger. The snapshot is a backstop for a reader who has only the git history, so its trigger is the moment such a copy is taken.
-
-**Refresh it before taking any copy you intend to keep** — a push to the `backup` remote at `~/Projects/_backups/punycoder.git`, or a `git bundle create <path> --all`. Both exist for this repository as of 2026-08-01. A bundle taken without refreshing carries a stale copy of the only tracker reasoning in git, and a snapshot that is never regenerated is worse than none, because it looks current.
+### Backup
 
 Push only `main` and the tags to `backup` (`git push backup main --tags`), never a mirror of all refs. The gate's push-shape check (`check_push_shape` in `.fleet-ci/gate`) refuses a push to `main` that adds more than one first-parent merge, on any remote, `backup` included, so once two or more merge requests have landed since the last backup push, `git push backup main --tags` is refused. `backup` is an archival mirror that only receives history already on `origin`, so the owner pushes it with `git push --no-verify backup main --tags`. An agent asks the owner before using `--no-verify` (a gate bypass is confirm-first), or pushes `main` to `backup` one merge at a time. A push to `backup` runs the gate like any other, and the gate refuses any pushed ref whose commit lacks `.fleet-ci.yml` or the fleet-ci include in `.gitlab-ci.yml`, which is every branch (and any tag `backup` does not already hold) from before the fleet-ci migration; those branches are not mirrored (the bundle still carries them). The gate skips a commit only on a pass stamp keyed on its tree, the tier, the classifier version, the image and, in the full tier, the resolved dependency lock, so a tree that passed earlier is checked again once the image or a resolved dependency has moved.
 

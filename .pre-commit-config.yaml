@@ -72,8 +72,7 @@ repos:
   # skipped either way; it is listed so the intent survives a flag change.
   # Excluded: man/ (roxygen output; fix the roxygen source), the vendored
   # conformance vectors in inst/testdata/, src/unicode_tables_* (generated
-  # from the upstream UCD), the tracker snapshot (data-raw/snapshot-tracker.sh
-  # overwrites it wholesale) and .bestpractices.json (mirrors the live
+  # from the upstream UCD), .bestpractices.json (mirrors the live
   # bestpractices.dev entry), and .fleet-ci/ (fleet-ci's bin/vendor output).
   # roxygen2::roxygenise needs no allow-list: the en-GB_to_en-US dictionary
   # has no entry for it.
@@ -84,7 +83,7 @@ repos:
         name: codespell (British spellings, en-GB_to_en-US; SEOR-xtmnpmae)
         args: [--builtin, en-GB_to_en-US]
         stages: [pre-commit, pre-push]
-        exclude: '^(\.fleet-ci/|man/|inst/testdata/|src/unicode_tables_.*\.(h|cpp)$|dev/tracker-snapshot\.md$|\.bestpractices\.json$)'
+        exclude: '^(\.fleet-ci/|man/|inst/testdata/|src/unicode_tables_.*\.(h|cpp)$|\.bestpractices\.json$)'
   - repo: local
     hooks:
       # CITATION.cff's version: and .zenodo.json's "version" must name the
