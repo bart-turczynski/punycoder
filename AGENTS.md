@@ -136,6 +136,8 @@ Since 2026-12-20 punycoder's issues live in [GitLab Issues](https://gitlab.com/b
 
 ### Backup
 
+Two copies: the `backup` remote at `~/Projects/_backups/punycoder.git`, and bundles written with `git bundle create <path> --all`.
+
 Push only `main` and the tags to `backup` (`git push backup main --tags`), never a mirror of all refs. The gate's push-shape check (`check_push_shape` in `.fleet-ci/gate`) refuses a push to `main` that adds more than one first-parent merge, on any remote, `backup` included, so once two or more merge requests have landed since the last backup push, `git push backup main --tags` is refused. `backup` is an archival mirror that only receives history already on `origin`, so the owner pushes it with `git push --no-verify backup main --tags`. An agent asks the owner before using `--no-verify` (a gate bypass is confirm-first), or pushes `main` to `backup` one merge at a time. A push to `backup` runs the gate like any other, and the gate refuses any pushed ref whose commit lacks `.fleet-ci.yml` or the fleet-ci include in `.gitlab-ci.yml`, which is every branch (and any tag `backup` does not already hold) from before the fleet-ci migration; those branches are not mirrored (the bundle still carries them). The gate skips a commit only on a pass stamp keyed on its tree, the tier, the classifier version, the image and, in the full tier, the resolved dependency lock, so a tree that passed earlier is checked again once the image or a resolved dependency has moved.
 
 ## A red gate on an untouched tree
