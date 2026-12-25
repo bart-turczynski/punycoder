@@ -119,6 +119,7 @@ Gate: local
 Verify: .fleet-ci/gate auto
 
 The merge gate is fleet-ci's local gate, run in the fleet image by the pre-push hook (install it once per clone with `.fleet-ci/pre-push --install`); its settings are `.fleet-ci.yml`. Until it is installed, the pre-commit hook `fleet-ci-hook-installed` (`scripts/check-fleet-hook.sh`) refuses every push. A diff against `main` that the classifier calls docs-only (`design/**/*.md` and the like; `_pkgdown.yml` is excluded here) gets T0, spelling and `pkgdown::check_pkgdown()`; any other gets T1, the cheap gates and one `R CMD check`.
+A push that changes `src/`, `configure` or code in `R/` also runs the pre-push hook `compare-builds` (`scripts/compare-builds.R`): it builds the merge base and the pushed commit and refuses the push when any answer differs (about 3 minutes of CPU time). Push one branch at a time: of several, only the first is compared. When the differences are intended, read them in `tmp/compare-builds.tsv` and put the trailer the hook prints (`Changed-answers: …`) in the branch's last commit.
 Branch pushes, merge requests and pushes to `main` create no pipeline. CI runs fleet-ci's template: T2 on the weekly `deep-check` schedule, T3 on a `RELEASE=1` web pipeline and on the `v*` tag (seor ADR 0012).
 
 ## Repo conventions
