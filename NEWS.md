@@ -36,6 +36,8 @@
 
 * On Windows under the C locale, no host is read as another one any more: 1.3.0 read `españa.com` as `espaC1a.com`, in every function (#26).
 
+* Text marked `latin1` with a byte that stands for no character is refused; 1.3.0 read `a\x81.com` as `a<81>.com`, or on Windows as `a\u0081.com` (#30).
+
 * punycoder installs again with libidn2 older than 2.3.5 (Ubuntu 20.04 and 22.04, Debian 12), using its in-tree backend (`SEOR-wxelnnmt`).
 
 * `host_normalize(verify_dns_length = FALSE)` now keeps empty labels instead of returning `NA`, per UTS #46 §4.2 step 4 and as Node's `url.domainToASCII()` does; the default is unchanged (`PUNY-fffgkhoj`).

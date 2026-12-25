@@ -307,6 +307,48 @@ test_that("unmarked text in a Latin-1 session is read as Windows-1252", {
   })
 })
 
+test_that("a byte that Latin-1 text cannot hold is refused", {
+  # R reads such text as Windows-1252, which has no character for five bytes,
+  # and wrote them as escape text: "a<81>.c" (#30). The last name is an A with
+  # acute if its two bytes are taken for UTF-8.
+  undefined <- c(0x81, 0x8D, 0x8F, 0x90, 0x9D)
+  bad <- c(
+    vapply(undefined, function(b) latin1_bytes(0x61, b, 0x2E, 0x63), ""),
+    latin1_bytes(0xC3, 0x81, 0x2E, 0x63)
+  )
+  none <- rep(NA, 7)
+  refused <- c(rep("invalid_utf8_sequence", 5), "invalid_utf8_continuation")
+  check <- function(hosts) {
+    expect_identical(
+      host_normalize(hosts, use_std3 = FALSE), c("xn--a-bga47a.c", none)
+    )
+    suppressWarnings({
+      encoded <- puny_encode(hosts, strict = FALSE)
+      decoded <- puny_decode(hosts, strict = FALSE)
+      valid <- validate_domain(hosts, strict = FALSE)
+    })
+    expect_identical(encoded, c("xn--a-bga47a.c", none))
+    expect_identical(decoded, c("a\u00e9\u0161.c", none))
+    expect_identical(valid$valid, c(TRUE, rep(FALSE, 7)))
+    expect_identical(unlist(valid$error_codes), c(refused, "domain_na"))
+    expect_identical(valid$domains[-1], hosts[-1])
+    expect_identical(is_idn(hosts), c(TRUE, rep(FALSE, 7)))
+    for (host in hosts[2:7]) {
+      expect_error(puny_encode(host, strict = TRUE), "Invalid UTF-8")
+      expect_error(puny_decode(host, strict = TRUE), "Invalid UTF-8")
+    }
+  }
+  marked <- c(latin1_bytes(0x61, 0xE9, 0x9A, 0x2E, 0x63), bad, NA)
+  check(marked)
+  with_ctype(c("en_US.ISO8859-1", "English_United States.1252"), {
+    check(marked)
+    check(`Encoding<-`(marked, "unknown"))
+  })
+  expect_false(
+    is_punycode(latin1_bytes(0x78, 0x6E, 0x2D, 0x2D, 0x61, 0x81, 0x2E, 0x63))
+  )
+})
+
 test_that("unmarked text in a charset of two-byte characters is translated", {
   japanese <- rawToChar(as.raw(c(0x93, 0xFA, 0x96, 0x7B)))
   with_ctype(c("ja_JP.SHIFT_JIS", "ja_JP.SJIS", "Japanese_Japan.932"), {
