@@ -763,6 +763,17 @@ stays 1.3.0.9000 across `-v3`, `-v4` and `-v5`, because the host gates treat
 only `*.9000` as a development version; the release's version bump covers
 contract §8.
 
+**Amendment (#16, owner, 2026-12-25).** With `check_hyphens = FALSE`,
+`host_normalize()` now refuses a label that decodes to one beginning with
+`xn--`, such as `"xn--xn---epa"`. UTS #46 §4.1 states this as criterion 4, "If
+not CheckHyphens, the label must not begin with 'xn--'"; it was missing. The
+strict path gives the same results as before, because CheckHyphens refuses the
+same labels. It is a relaxed-path accept/reject change, so `-v5` → `-v6`, on the
+same ground as the amendment above. The §8 monotone clause still holds: a label
+this rule refuses was refused with the flag on too. Consequences: `rurl`, which
+always runs with the flag off and tests this rule itself, accepts a punycoder
+with or without it since rurl#75; `pslr` rebuilds its index once.
+
 ## ADR-019 — An opt-in uncapped profile, bounded by a measured ceiling
 
 **Status:** Accepted (owner, 2026-12-02)

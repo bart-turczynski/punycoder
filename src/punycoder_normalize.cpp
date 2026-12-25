@@ -61,8 +61,8 @@ struct LabelWork {
 
 HostNormalizeResult invalid() { return {false, std::string()}; }
 
-// True for an ASCII-only label that carries the lowercase ACE prefix. Mapping
-// has already lowercased the input, so only "xn--" (never "XN--") reaches here.
+// True for a label that begins with the lowercase ACE prefix. Mapping has
+// already lowercased the input, so only "xn--" (never "XN--") reaches here.
 bool has_ace_prefix(const std::vector<uint32_t>& label) {
     return label.size() >= 4 && label[0] == 'x' && label[1] == 'n' &&
            label[2] == kHyphen && label[3] == kHyphen;
@@ -262,7 +262,8 @@ struct Normalizer {
     }
 
     // Validate one U-label against the profile (contract step 3d, UTS-46 §4.1
-    // criteria V1-V6, STD3, and CheckJoiners). `from_alabel` is true when the
+    // criteria 1-8; "Vn" below is criterion n, as in IdnaTestV2.txt's status
+    // codes, and STD3 is part of criterion 7). `from_alabel` is true when the
     // label is the Punycode-decoded payload of an xn-- label, which additionally
     // requires every code point to have UTS-46 status valid/deviation (a mapped,
     // ignored, or disallowed code point means the A-label was non-canonical).
@@ -289,16 +290,21 @@ struct Normalizer {
         // it this is the operative check.
         if (from_alabel && nfc<T>(label) != label) return false;
 
-        // V5: must not begin with a combining mark.
+        // V6: must not begin with a combining mark.
         if (T::is_combining_mark(label.front())) return false;
 
         // V2/V3 (CheckHyphens): no "--" in the 3rd/4th positions, and no leading or
         // trailing hyphen. Gated by check_hyphens; WHATWG beStrict=false drops it.
+        // V4 (not CheckHyphens): must not begin with "xn--". Only a decoded A-label
+        // can, since any other label with that prefix was decoded or rejected in
+        // resolve_label(). With the flag on, V2 covers it.
         if (opts.check_hyphens) {
             if (label.size() >= 4 && label[2] == kHyphen && label[3] == kHyphen) {
                 return false;
             }
             if (label.front() == kHyphen || label.back() == kHyphen) return false;
+        } else if (has_ace_prefix(label)) {
+            return false;
         }
 
         for (uint32_t cp : label) {
@@ -314,7 +320,7 @@ struct Normalizer {
                     if (!ldh) return false;
                 }
             } else if (from_alabel) {
-                // V6: a canonical A-label decodes only to valid/deviation code
+                // V7: a canonical A-label decodes only to valid/deviation code
                 // points. A mapped/ignored/disallowed code point here means the
                 // A-label was not in canonical form.
                 const uint32_t* map = nullptr;
@@ -324,11 +330,11 @@ struct Normalizer {
                     return false;
                 }
             }
-            // V4 (no U+002E inside a label) holds by construction: labels are the
+            // V5 (no U+002E inside a label) holds by construction: labels are the
             // pieces between full stops.
         }
 
-        return check_joiners(label);
+        return check_joiners(label);  // V8
     }
 
     // Validate one resolved label and emit its canonical A-label form. `bidi_domain`

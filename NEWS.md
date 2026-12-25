@@ -8,6 +8,8 @@
 
 * The profile token is now `uts46-nontransitional-std3-v5` because `host_normalize(verify_dns_length = FALSE)` now returns `NA` for a label whose A-label would exceed 1024 octets, so every result normalizes again (`PUNY-pcjmitrh`).
 
+* The profile token is now `uts46-nontransitional-std3-v6` because `host_normalize(check_hyphens = FALSE)` now returns `NA` for a label whose decoded form begins with `xn--`, per UTS #46 §4.1 criterion 4 (#16).
+
 * punycoder now requires R >= 4.1.0, up from 3.5.0 (`SEOR-wxelnnmt`).
 
 * The option `punycoder.encoding` is gone; the package set it but never read it (#12).

@@ -8,14 +8,9 @@
 #
 # The corpus names, for every row, each rule the row breaks, so the right answer
 # is known for every row under every combination of the three flags, not only
-# under the strict profile. CONTEXTO is not enforced and the corpus does not
-# test it.
-
-# The two rows that carry V4: a U-label may not begin with "xn--" when
-# CheckHyphens is off (UTS #46 section 4.1, criterion 4). host_normalize() does
-# not check that yet, so with check_hyphens = FALSE it accepts them. Same two
-# rows in every shipped corpus. The rule is #16, which removes this exception.
-.idna_v4_rows <- c("xn--xn--a--gua.pt", "xn--xn---epa")
+# under the strict profile. The only exception is the final root dot (ADR-010),
+# which idna_expected() derives per row. CONTEXTO is not enforced and the corpus
+# does not test it.
 
 test_that("host_normalize() is right on every IdnaTestV2 row and setting", {
   settings <- idna_settings()
@@ -39,10 +34,8 @@ test_that("host_normalize() is right on every IdnaTestV2 row and setting", {
 
       same <- ifelse(is.na(expected) | is.na(got),
                      is.na(expected) & is.na(got), expected == got)
-      exceptions <- if (run$check_hyphens) character(0) else .idna_v4_rows
       expect_identical(
-        sort(encodeString(df$source[!same]), method = "radix"),
-        sort(exceptions, method = "radix"), info = label
+        encodeString(df$source[!same]), character(0), info = label
       )
 
       # Every result is its own normal form under the same setting.

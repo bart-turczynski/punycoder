@@ -32,7 +32,7 @@
 # label validation (PSLR-pwwtqowh), and the CheckBidi/CheckJoiners label rules
 # (PSLR-izaqpicn): canonical combining class, canonical decomposition
 # (recursively expanded), canonical composition, the UTS-46 mapping/status
-# table, the combining-mark set (for the V5 "label must not begin with a
+# table, the combining-mark set (for the V6 "label must not begin with a
 # combining mark" rule), and the Bidi_Class + Joining_Type properties (for
 # RFC 5893 CheckBidi and IDNA2008 ContextJ CheckJoiners).
 
@@ -284,7 +284,7 @@ idna_status <- idna_status[ord]
 idna_map <- idna_map[ord]
 
 # ---------------------------------------------------------------------------
-# Combining marks (general category Mn/Mc/Me) for UTS-46 rule V5.
+# Combining marks (general category Mn/Mc/Me) for UTS-46 rule V6.
 # ---------------------------------------------------------------------------
 is_mark_gc <- function(gc) gc %in% c("Mn", "Mc", "Me")
 mark_cps <- cp_vec[is_mark_gc(gc_vec)]
@@ -889,7 +889,7 @@ inline bool nfc_inert(uint32_t cp) { return cp < %s; }
 // disallowed.
 IdnaStatus idna_lookup(uint32_t cp, const uint32_t *&map, uint32_t &len);
 
-// True if cp has general category Mn, Mc, or Me (UTS-46 rule V5).
+// True if cp has general category Mn, Mc, or Me (UTS-46 rule V6).
 bool is_combining_mark(uint32_t cp);
 
 // Bidi_Class of cp (RFC 5893 CheckBidi). Unlisted code points return L; they
