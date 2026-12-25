@@ -35,12 +35,6 @@ enum class ErrorCode {
     backend_failure
 };
 
-enum class DomainTransform {
-    none,
-    encode,
-    decode
-};
-
 enum class BackendPreference {
     automatic,
     libidn2,
@@ -49,7 +43,8 @@ enum class BackendPreference {
 
 class PunycoderError : public std::runtime_error {
 public:
-    PunycoderError(ErrorCode code, const std::string& message);
+    explicit PunycoderError(ErrorCode code);
+    PunycoderError(ErrorCode code, const std::string& detail);
     ErrorCode code() const noexcept;
 
 private:
@@ -59,20 +54,6 @@ private:
 [[noreturn]] void throw_error(ErrorCode code);
 [[noreturn]] void throw_error(ErrorCode code, const std::string& detail);
 const char* error_code_name(ErrorCode code) noexcept;
-
-struct LabelInfo {
-    std::string value;
-    std::string transformed;
-    bool is_ascii = true;
-    bool has_xn_prefix = false;
-    bool needs_encoding = false;
-    bool needs_decoding = false;
-};
-
-struct ParsedDomain {
-    std::vector<LabelInfo> labels;
-    bool has_trailing_dot = false;
-};
 
 struct LabelBackend {
     std::string (*encode)(const std::string& label);
@@ -100,8 +81,8 @@ constexpr inline bool is_valid_unicode_scalar(uint32_t cp) noexcept {
 // punycoder_algorithm.cpp. host_normalize() also caps the A-labels it emits
 // at this length, so its output always normalizes again (PUNY-pcjmitrh; see
 // punycoder_normalize.cpp). The domain layer caps both the U-label it is given
-// and the A-label it encodes, so puny_decode() accepts whatever puny_encode()
-// emits (PUNY-rsnffxky).
+// and the A-label it encodes, so its length never stops puny_decode() from
+// reading what puny_encode() emits (PUNY-rsnffxky).
 constexpr std::size_t kMaxLabelLength = 1024;
 
 // The hard ceiling for host_normalize(cap_label_length = FALSE), the opt-in
@@ -135,37 +116,17 @@ LabelBackend select_label_backend(
     BackendPreference preference = BackendPreference::automatic
 );
 
-ParsedDomain validate_and_parse_domain(
-    const std::string& domain,
-    const LabelBackend& backend,
-    bool strict,
-    bool verify_dns_length,
-    DomainTransform transform = DomainTransform::none
-);
-bool looks_like_url_input(const std::string& input);
-
-class PunycodeService {
-public:
-    PunycodeService(bool strict, bool verify_dns_length);
-    PunycodeService(
-        bool strict,
-        const LabelBackend& backend,
-        bool verify_dns_length
-    );
-
-    std::string encode_domain(const std::string& unicode_domain) const;
-    std::string decode_domain(const std::string& punycode_domain) const;
-
-private:
-    std::string transform_domain(
-        const std::string& domain,
-        DomainTransform transform
-    ) const;
-
-    LabelBackend backend_;
-    bool strict_;
-    bool verify_dns_length_;
-};
+// The domain layer: a name, label by label. Each throws PunycoderError for a
+// name it refuses. encode_domain() and decode_domain() back puny_encode() and
+// puny_decode(): they refuse a URL and apply no DNS length limit.
+// check_domain() backs validate_domain(): under `strict` it applies the DNS
+// limits, and it returns when the name is valid.
+std::string encode_domain(
+    const std::string& domain, const LabelBackend& backend, bool strict);
+std::string decode_domain(
+    const std::string& domain, const LabelBackend& backend, bool strict);
+void check_domain(
+    const std::string& domain, const LabelBackend& backend, bool strict);
 
 }  // namespace punycoder
 

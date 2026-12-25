@@ -1,7 +1,7 @@
 #include <Rcpp.h>
 
 #include <cstdint>
-#include <stdexcept>
+#include <exception>
 #include <string>
 #include <vector>
 
@@ -12,13 +12,17 @@
 
 namespace {
 
-template <typename Fn>
+// punycoder::encode_domain or punycoder::decode_domain.
+using DomainFn = std::string (*)(
+    const std::string& domain, const punycoder::LabelBackend& backend, bool strict);
+
 Rcpp::CharacterVector transform_strings(
     const Rcpp::CharacterVector& input,
     bool strict,
     const char* error_prefix,
-    Fn&& fn
+    DomainFn fn
 ) {
+    const punycoder::LabelBackend backend = punycoder::select_label_backend();
     Rcpp::CharacterVector output(input.size());
 
     for (R_xlen_t i = 0; i < input.size(); ++i) {
@@ -28,7 +32,8 @@ Rcpp::CharacterVector transform_strings(
                 continue;
             }
 
-            const std::string value = fn(Rcpp::as<std::string>(input[i]));
+            const std::string value =
+                fn(Rcpp::as<std::string>(input[i]), backend, strict);
             output[i] = Rcpp::String(value, CE_UTF8);
         } catch (const std::exception& e) {
             if (strict) {
@@ -41,65 +46,58 @@ Rcpp::CharacterVector transform_strings(
     return output;
 }
 
-std::string apply_backend_mode(
-    const punycoder::PunycodeService& service,
-    const std::string& mode,
-    const std::string& value
+// One backend's answers for compare_backends_cpp(): for each name the result
+// or, when the backend refuses it, NA there and the reason in `errors`.
+struct BackendAnswers {
+    Rcpp::CharacterVector results;
+    Rcpp::CharacterVector errors;
+};
+
+BackendAnswers ask_backend(
+    const Rcpp::CharacterVector& input,
+    punycoder::BackendPreference preference,
+    DomainFn fn,
+    bool strict
 ) {
-    if (mode == "encode_domain") {
-        return service.encode_domain(value);
+    BackendAnswers answers{
+        Rcpp::CharacterVector(input.size(), NA_STRING),
+        Rcpp::CharacterVector(input.size(), NA_STRING)
+    };
+    if (preference == punycoder::BackendPreference::libidn2 &&
+        !punycoder::libidn2_backend_available()) {
+        return answers;  // # nocov (only on builds without libidn2, e.g. Windows)
     }
-    if (mode == "decode_domain") {
-        return service.decode_domain(value);
+    const punycoder::LabelBackend backend =
+        punycoder::select_label_backend(preference);
+
+    for (R_xlen_t i = 0; i < input.size(); ++i) {
+        if (Rcpp::CharacterVector::is_na(input[i])) {
+            continue;
+        }
+        try {
+            const std::string value =
+                fn(Rcpp::as<std::string>(input[i]), backend, strict);
+            answers.results[i] = Rcpp::String(value, CE_UTF8);
+        } catch (const std::exception& e) {
+            answers.errors[i] = Rcpp::String(e.what(), CE_UTF8);
+        }
     }
 
-    throw std::invalid_argument("Unknown backend comparison mode");
-}
-
-std::string safe_backend_mode(
-    const punycoder::PunycodeService& service,
-    const std::string& mode,
-    const std::string& value
-) {
-    try {
-        return apply_backend_mode(service, mode, value);
-    } catch (const std::exception& e) {
-        return std::string("__ERROR__: ") + e.what();
-    }
+    return answers;
 }
 
 }  // namespace
 
 // [[Rcpp::export]]
 Rcpp::CharacterVector puny_encode_cpp(Rcpp::CharacterVector domains, bool strict = true) {
-    punycoder::PunycodeService service(strict, false);
     return transform_strings(
-        domains,
-        strict,
-        "Error encoding domain",
-        [&](const std::string& domain) {
-            if (punycoder::looks_like_url_input(domain)) {
-                punycoder::throw_error(punycoder::ErrorCode::looks_like_url);
-            }
-            return service.encode_domain(domain);
-        }
-    );
+        domains, strict, "Error encoding domain", punycoder::encode_domain);
 }
 
 // [[Rcpp::export]]
 Rcpp::CharacterVector puny_decode_cpp(Rcpp::CharacterVector domains, bool strict = true) {
-    punycoder::PunycodeService service(strict, false);
     return transform_strings(
-        domains,
-        strict,
-        "Error decoding domain",
-        [&](const std::string& domain) {
-            if (punycoder::looks_like_url_input(domain)) {
-                punycoder::throw_error(punycoder::ErrorCode::looks_like_url);
-            }
-            return service.decode_domain(domain);
-        }
-    );
+        domains, strict, "Error decoding domain", punycoder::decode_domain);
 }
 
 // [[Rcpp::export]]
@@ -121,13 +119,7 @@ Rcpp::List validate_domain_cpp(Rcpp::CharacterVector domains, bool strict = true
         std::string domain = Rcpp::as<std::string>(domains[i]);
 
         try {
-            punycoder::validate_and_parse_domain(
-                domain,
-                backend,
-                strict,
-                true,
-                punycoder::DomainTransform::none
-            );
+            punycoder::check_domain(domain, backend, strict);
             valid[i] = true;
             errors[i] = Rcpp::CharacterVector::create();
             error_codes[i] = Rcpp::CharacterVector::create();
@@ -138,7 +130,7 @@ Rcpp::List validate_domain_cpp(Rcpp::CharacterVector domains, bool strict = true
                 punycoder::error_code_name(e.code())
             );
         } catch (const std::exception& e) {  // # nocov start
-            // Defensive: validate_and_parse_domain only throws PunycoderError;
+            // Defensive: check_domain only throws PunycoderError;
             // this arm catches non-domain exceptions (e.g. std::bad_alloc).
             valid[i] = false;
             errors[i] = Rcpp::CharacterVector::create(e.what());
@@ -164,54 +156,36 @@ Rcpp::List backend_info_cpp() {
     );
 }
 
+// Test-only: both backends' answers to the same names, each forced on its own.
+// `mode` is "encode_domain" or "decode_domain". The libidn2 columns are all NA
+// in a build without it.
+//
 // [[Rcpp::export]]
 Rcpp::List compare_backends_cpp(
     Rcpp::CharacterVector input,
     std::string mode,
     bool strict = true
 ) {
-    Rcpp::CharacterVector fallback(input.size());
-    Rcpp::CharacterVector libidn2(input.size());
-    bool has_libidn2 = punycoder::libidn2_backend_available();
-    bool verify_dns_length = false;
-
-    punycoder::PunycodeService fallback_service(
-        strict,
-        punycoder::select_label_backend(punycoder::BackendPreference::fallback),
-        verify_dns_length
-    );
-    punycoder::PunycodeService libidn2_service(
-        strict,
-        punycoder::select_label_backend(punycoder::BackendPreference::libidn2),
-        verify_dns_length
-    );
-
-    for (R_xlen_t i = 0; i < input.size(); ++i) {
-        if (Rcpp::CharacterVector::is_na(input[i])) {
-            fallback[i] = NA_STRING;
-            libidn2[i] = NA_STRING;
-            continue;
-        }
-
-        std::string value = Rcpp::as<std::string>(input[i]);
-        fallback[i] = Rcpp::String(
-            safe_backend_mode(fallback_service, mode, value),
-            CE_UTF8
-        );
-        if (has_libidn2) {
-            libidn2[i] = Rcpp::String(
-                safe_backend_mode(libidn2_service, mode, value),
-                CE_UTF8
-            );
-        } else {
-            libidn2[i] = NA_STRING;  // # nocov (only on builds without libidn2, e.g. Windows)
-        }
+    DomainFn fn = nullptr;
+    if (mode == "encode_domain") {
+        fn = punycoder::encode_domain;
+    } else if (mode == "decode_domain") {
+        fn = punycoder::decode_domain;
+    } else {
+        Rcpp::stop("Unknown backend comparison mode: " + mode);
     }
 
+    const BackendAnswers fallback = ask_backend(
+        input, punycoder::BackendPreference::fallback, fn, strict);
+    const BackendAnswers libidn2 = ask_backend(
+        input, punycoder::BackendPreference::libidn2, fn, strict);
+
     return Rcpp::List::create(
-        Rcpp::Named("available") = has_libidn2,
-        Rcpp::Named("fallback") = fallback,
-        Rcpp::Named("libidn2") = libidn2
+        Rcpp::Named("available") = punycoder::libidn2_backend_available(),
+        Rcpp::Named("fallback") = fallback.results,
+        Rcpp::Named("fallback_error") = fallback.errors,
+        Rcpp::Named("libidn2") = libidn2.results,
+        Rcpp::Named("libidn2_error") = libidn2.errors
     );
 }
 

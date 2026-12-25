@@ -8,11 +8,10 @@
 # punycode data"). Parity is therefore asserted on the DECISION (accept vs
 # reject) and on the OUTPUT of accepted inputs -- never on raw error text.
 #
-# .compare_backends() runs both backends and marks a rejection by prefixing the
-# cell with "__ERROR__: ". The fallback column is always populated; the libidn2
-# column is NA when libidn2 is absent (Windows ships fallback-only).
-
-iserr <- function(v) !is.na(v) & startsWith(v, "__ERROR__")
+# .compare_backends() runs both backends. For each of them it returns a column
+# of results, NA where the name is refused, and an `_error` column with the
+# reason, NA where it is accepted. The libidn2 columns are all NA when libidn2
+# is absent (Windows ships fallback-only).
 
 # Decompose a .compare_backends() result into per-backend (rejected?, output),
 # where output is NA on rejection so accepted-output parity ignores error text.
@@ -20,10 +19,10 @@ backend_decisions <- function(input, mode, strict = TRUE) {
   r <- punycoder:::.compare_backends(input, mode, strict)
   list(
     available = r$available,
-    fb_reject = iserr(r$fallback),
-    li_reject = iserr(r$libidn2),
-    fb_out = ifelse(iserr(r$fallback), NA_character_, r$fallback),
-    li_out = ifelse(iserr(r$libidn2), NA_character_, r$libidn2)
+    fb_reject = !is.na(r$fallback_error),
+    li_reject = !is.na(r$libidn2_error),
+    fb_out = r$fallback,
+    li_out = r$libidn2
   )
 }
 
@@ -131,17 +130,30 @@ test_that("backend comparison transcodes Latin-1 input to UTF-8", {
   }
 })
 
-test_that("backend comparison reports unsupported modes as errors", {
-  result <- punycoder:::.compare_backends("example.com", "bogus_mode")
-
-  expect_true(startsWith(result$fallback[[1]], "__ERROR__: "))
-  expect_match(result$fallback[[1]], "Unknown backend comparison mode")
-  if (isTRUE(result$available)) {
-    expect_true(startsWith(result$libidn2[[1]], "__ERROR__: "))
-    expect_match(result$libidn2[[1]], "Unknown backend comparison mode")
+test_that("backend comparison keeps results and errors apart", {
+  # A result may read like an error text, so each has a column of its own.
+  x <- c("m\u00fcnchen.de", "a..b", "https://example.com", NA)
+  r <- punycoder:::.compare_backends(x, "encode_domain")
+  expect_named(r, c(
+    "available", "fallback", "fallback_error", "libidn2", "libidn2_error"
+  ))
+  expect_identical(r$fallback, c("xn--mnchen-3ya.de", NA, NA, NA))
+  expect_match(r$fallback_error[[2]], "^Domain contains empty label$")
+  expect_match(r$fallback_error[[3]], "^input looks like a URL")
+  expect_identical(is.na(r$fallback_error), c(TRUE, FALSE, FALSE, TRUE))
+  if (isTRUE(r$available)) {
+    # The same texts, since both names are refused before a backend is asked.
+    expect_identical(r$libidn2, r$fallback)
+    expect_identical(r$libidn2_error, r$fallback_error)
   } else {
-    expect_true(is.na(result$libidn2[[1]]))
+    expect_identical(r$libidn2, rep(NA_character_, 4))
+    expect_identical(r$libidn2_error, rep(NA_character_, 4))
   }
+})
+
+test_that("backend comparison stops on an unknown mode", {
+  expect_error(punycoder:::.compare_backends("example.com", "bogus_mode"),
+               "Unknown backend comparison mode: bogus_mode")
 })
 
 # --- Cross-backend parity (requires libidn2) ------------------------------

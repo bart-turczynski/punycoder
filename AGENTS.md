@@ -60,9 +60,8 @@ All declarations live in `src/punycoder_core.h`. Implementations are split by re
 - `punycoder_unicode_version.h` / `.cpp` — **leaf**: the `PUNYCODER_UNICODE_VERSIONS(X)` list, `UnicodeVersion`, `kDefaultUnicodeVersion`, string↔enum helpers. Includes no table header. `unicode_tables_registry.h` resolves the facade column and is included only by the two units that instantiate the pipeline.
 - `punycoder_backend.cpp` — Backend selection (`select_label_backend`) and the `libidn2` adapter guarded by `#ifdef PUNYCODER_USE_LIBIDN2`. **All `#ifdef PUNYCODER_USE_LIBIDN2` should stay in this file**; don't sprinkle them through domain code (per ARCHITECTURE.md, "Native Code").
 - `punycoder_utf8.cpp` — UTF-8 ↔ codepoint conversion and ASCII helpers.
-- `punycoder_domain.cpp` — `validate_and_parse_domain`, label-level rules (length, hyphens, xn-- detection).
-- `punycoder_service.cpp` — `PunycodeService` facade that wires the chosen backend to the domain layer and applies the `strict` flag.
-- `punycoder_errors.cpp` — `PunycoderError` and the canonical `throw_error(ErrorCode, …)` map. **R-facing error message prefixes are part of the contract** (per ARCHITECTURE.md, "Native Code") — `exports.cpp` adds prefixes like `"Error encoding domain: …"`. Don't change those strings without bumping tests.
+- `punycoder_domain.cpp` — `encode_domain`, `decode_domain` and `check_domain` (behind `validate_domain()`). All three put each label through one routine, `append_label()`: the length, hyphen, character and `xn--` rules live there and apply `strict`. Encode and decode also refuse a URL; only check applies the DNS length limits.
+- `punycoder_errors.cpp` — `PunycoderError`, whose constructor holds the canonical `ErrorCode` → text map; `throw_error(ErrorCode, …)` throws one. **R-facing error message prefixes are part of the contract** (per ARCHITECTURE.md, "Native Code") — `exports.cpp` adds prefixes like `"Error encoding domain: …"`. Don't change those strings without bumping tests.
 - `exports.cpp` — Rcpp boundary: NA handling, strict-vs-non-strict error policy (strict → `Rcpp::stop`; non-strict → return `NA_character_`), and the `compare_backends_cpp` / `backend_info_cpp` / `encode_call_count_cpp` / `nfc_cpp` hooks used by tests.
 
 ### Backend selection
@@ -73,7 +72,7 @@ Note the libidn2 path is Unix-only: `configure` defines `-DPUNYCODER_USE_LIBIDN2
 
 ### Strict vs non-strict
 
-Every public encode/decode function takes `strict = getOption("punycoder.strict", TRUE)`. The default is set in `R/zzz.R::.onLoad`. In strict mode the C++ layer throws and `exports.cpp` converts to `Rcpp::stop`; in non-strict mode failures become `NA_character_` per element. `puny_encode`/`puny_decode` additionally reject URL-shaped input via `looks_like_url_input()` so callers don't accidentally pass a full URL to a domain-only function.
+Every public encode/decode function takes `strict = getOption("punycoder.strict", TRUE)`. The default is set in `R/zzz.R::.onLoad`. In strict mode the C++ layer throws and `exports.cpp` converts to `Rcpp::stop`; in non-strict mode failures become `NA_character_` per element. `puny_encode`/`puny_decode` additionally reject URL-shaped input via `looks_like_url_input()` in the domain layer, so callers don't accidentally pass a full URL to a domain-only function.
 
 Note `host_normalize` does **not** follow the strict/non-strict switch: it always reports invalid input as `NA` (never aborts), so a caller can layer its own policy. This is a separate contract — UTS #46 compatibility processing, deliberately *not* IDNA2008 / RFC 5891 conformance (it accepts labels IDNA2008 rejects, e.g. `"☕.example"`). The pinned profile is `uts46-nontransitional-std3-v6`; `normalization_profile_info()` returns its machine-readable identity and must stay in sync with the flag combination passed to `host_normalize`.
 

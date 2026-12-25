@@ -78,8 +78,14 @@ std::string format_error(ErrorCode code, const std::string& detail) {
 
 }  // namespace
 
-PunycoderError::PunycoderError(ErrorCode code, const std::string& message)
-    : std::runtime_error(message), code_(code) {}
+// The text is built in here, not in throw_error(), so that no string is alive
+// there when the exception leaves: a cleanup on its way costs almost as much as
+// one more function (#18).
+PunycoderError::PunycoderError(ErrorCode code)
+    : std::runtime_error(format_error(code, "")), code_(code) {}
+
+PunycoderError::PunycoderError(ErrorCode code, const std::string& detail)
+    : std::runtime_error(format_error(code, detail)), code_(code) {}
 
 ErrorCode PunycoderError::code() const noexcept {
     return code_;
@@ -147,11 +153,11 @@ const char* error_code_name(ErrorCode code) noexcept {
 }
 
 [[noreturn]] void throw_error(ErrorCode code) {
-    throw PunycoderError(code, format_error(code, ""));
+    throw PunycoderError(code);
 }
 
 [[noreturn]] void throw_error(ErrorCode code, const std::string& detail) {
-    throw PunycoderError(code, format_error(code, detail));
+    throw PunycoderError(code, detail);
 }
 
 }  // namespace punycoder
