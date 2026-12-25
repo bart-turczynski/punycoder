@@ -58,7 +58,9 @@ test_that("each alias is documented on its US name's help page", {
   man_dir <- test_path("..", "..", "man")
   skip_if_not(dir.exists(man_dir), "man/ not in tree")
   rd_aliases <- function(page) {
-    rd <- tools::parse_Rd(file.path(man_dir, paste0(page, ".Rd")))
+    # The pages are UTF-8, whatever the session's charset is.
+    rd <- tools::parse_Rd(file.path(man_dir, paste0(page, ".Rd")),
+                          encoding = "UTF-8")
     tags <- vapply(rd, attr, character(1L), "Rd_tag")
     vapply(rd[tags == "\\alias"], as.character, character(1L))
   }
