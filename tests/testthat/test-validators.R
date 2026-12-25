@@ -467,6 +467,19 @@ test_that("strict checks name the rule a label breaks", {
   expect_identical(code(strrep("a", 64)), "domain_label_too_long")
 })
 
+test_that("an empty last label is an error, the root dot is not", {
+  # A planted bug that no other test caught (#17).
+  for (strict in c(TRUE, FALSE)) {
+    r <- validate_domain(c("example.com.", "example.com..", "a..."), strict)
+    expect_identical(r$valid, c(TRUE, FALSE, FALSE), info = strict)
+    expect_identical(unlist(r$error_codes), rep("domain_empty_label", 2))
+  }
+  for (convert in list(puny_encode, puny_decode)) {
+    expect_error(convert("example.com..", strict = TRUE), "empty label")
+    expect_identical(convert("example.com..", strict = FALSE), NA_character_)
+  }
+})
+
 test_that("validate_domain() reports a URL in both modes (#19)", {
   urls <- c(
     "https://example.com/", "user@example.com", "example.com:80",
