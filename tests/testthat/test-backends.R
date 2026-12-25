@@ -258,13 +258,12 @@ test_that("a name with an underscore decodes again when not strict", {
 test_that("no build reads anything but letters and 0-9 as a Punycode digit", {
   # The first digit is the character's value v, and "a", 0, ends the number: so
   # U+0080 + v (RFC 3492 sections 5 and 6.2). "a" itself ends the first number
-  # and leaves a second one. libidn2 reads "_" as "a" (#28).
-  characters <- setdiff(ascii_characters, "-")
-  labels <- paste0("xn--", characters, "a")
-  values <- c(letters, 0:9)
-  value <- match(tolower(characters), values) - 1L
+  # and leaves a second one. libidn2 reads "_" as "a" (#28). A hyphen with
+  # nothing before it is no delimiter, and so a bad digit too (#29).
+  labels <- paste0("xn--", ascii_characters, "a")
+  value <- (match(ascii_characters, c(letters, 0:9, LETTERS)) - 1L) %% 36L
   decoded <- vapply(value, function(v) {
-    intToUtf8(c(if (v %in% 0L) 0x80, 0x80 + v))
+    intToUtf8(c(if (identical(v, 0L)) 0x80, 0x80 + v))
   }, "")
 
   expect_identical(puny_decode(labels, strict = FALSE), decoded)
@@ -281,6 +280,20 @@ test_that("no build reads anything but letters and 0-9 as a Punycode digit", {
   for (label in c("xn--bcher-kv_", "xn--foo_bar", "xn--a_-_ja", "xn--_")) {
     expect_strict_contract(puny_decode, label, "^Error decoding domain:")
   }
+})
+
+test_that("a hyphen before the last one is an ordinary character", {
+  names <- c("-\u00e9", "--\u00e9", "a-\u00e9", "\u00e9-")
+  encoded <- c("xn----bga", "xn-----cja", "xn--a--cja", "xn----9fa")
+  expect_identical(puny_encode(names, strict = FALSE), encoded)
+  expect_identical(puny_decode(encoded, strict = FALSE), names)
+  # No digits after the delimiter: nothing non-ASCII, so no A-label, but
+  # without `strict` it decodes.
+  expect_identical(
+    puny_decode(c("xn--a-", "xn----"), strict = FALSE), c("a", "-")
+  )
+  d <- backend_decisions(c("xn---a", "xn---"), "decode_domain", strict = FALSE)
+  expect_true(all(d$fb_reject))
 })
 
 # --- Fallback correctness without libidn2 ---------------------------------

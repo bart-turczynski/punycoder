@@ -72,10 +72,10 @@ test_that("fallback decode rejects non-LDH A-label input (PUNY-ypjwnagl)", {
   }
 })
 
-test_that("fallback decode rejects an empty Bootstring payload (rxvwqsou)", {
-  # "xn---" is the ACE prefix followed by a delimiter and an empty payload: it
-  # decodes to nothing and is not a valid A-label. Echoing it back would hide a
-  # failure from the caller, so non-strict returns NA and strict errors.
+test_that("the xn-- prefix and nothing but a hyphen is refused (rxvwqsou)", {
+  # With no letter before it the hyphen is no delimiter but a digit, and "-" is
+  # none (#29). Echoing the label back would hide a failure from the caller, so
+  # non-strict returns NA and strict errors.
   expect_strict_contract(puny_decode, "xn---", "^Error decoding domain:")
 })
 

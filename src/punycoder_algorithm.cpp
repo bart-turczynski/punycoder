@@ -265,7 +265,7 @@ Encoded punycode_encode(const std::vector<uint32_t>& codepoints) {
 }
 
 // The insert loop below is O(n^2), so the caller bounds the label: read_alabel()
-// does, at LabelRules::max_length.
+// does, at LabelRules::max_length. It also refuses the empty payload.
 Decoded punycode_decode(const std::string& label, bool any_ascii) {
     constexpr size_t payload_start = kAcePrefixLength;
     std::vector<uint32_t> output;
@@ -273,7 +273,9 @@ Decoded punycode_decode(const std::string& label, bool any_ascii) {
     size_t pos = label.find_last_of(kDelimiter);
     size_t index = payload_start;
 
-    if (pos != std::string::npos && pos >= payload_start) {
+    // A hyphen with nothing before it is no delimiter but a digit, and a bad
+    // one: "xn---a" is refused (RFC 3492 section 6.2, #29).
+    if (pos != std::string::npos && pos > payload_start) {
         for (size_t j = payload_start; j < pos; ++j) {
             unsigned char c = static_cast<unsigned char>(label[j]);
             // The literal (basic) code points may be letters, digits, hyphens
@@ -361,14 +363,6 @@ Decoded punycode_decode(const std::string& label, bool any_ascii) {
 
         output.insert(output.begin() + static_cast<std::ptrdiff_t>(i), n);
         ++i;
-    }
-
-    // An A-label that yields no code points -- e.g. "xn---", an ACE prefix
-    // followed by an empty Bootstring payload -- is not a decodable label.
-    // libidn2 rejects it; the fallback must too (PUNY-rxvwqsou) rather than
-    // echoing the input back and hiding the failure from the caller.
-    if (output.empty()) {
-        return ErrorCode::invalid_punycode_label;
     }
 
     return output;
