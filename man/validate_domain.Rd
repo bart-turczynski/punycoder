@@ -10,7 +10,9 @@ validate_domain(x, strict = getOption("punycoder.strict", TRUE))
 \item{x}{Character vector of domain names to validate}
 
 \item{strict}{Logical; whether to apply strict validation. Defaults to
-\code{getOption("punycoder.strict", TRUE)}.}
+\code{getOption("punycoder.strict", TRUE)}. Strict validation checks the DNS
+length limits, 63 octets per label and 253 per name without the root dot,
+on the encoded (\verb{xn--}) form. \code{strict = FALSE} does not check them.}
 }
 \value{
 An object of class \code{"punycoder_validation"} (a named list)

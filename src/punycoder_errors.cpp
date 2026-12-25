@@ -50,7 +50,7 @@ std::string format_error(ErrorCode code, const std::string& detail) {
     case ErrorCode::domain_empty:
         return "Domain name cannot be empty";
     case ErrorCode::domain_too_long:
-        return "Domain name too long (max 253 characters)";
+        return "Domain name too long (max 253 characters in xn-- form)";
     case ErrorCode::domain_empty_label:
         return "Domain contains empty label";
     case ErrorCode::domain_label_too_long:

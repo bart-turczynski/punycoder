@@ -10,6 +10,8 @@
 
 * punycoder now requires R >= 4.1.0, up from 3.5.0 (`SEOR-wxelnnmt`).
 
+* The option `punycoder.encoding` is gone; the package set it but never read it (#12).
+
 ## New features
 
 * `host_normalize(verify_dns_length = FALSE, cap_label_length = FALSE)` converts A-labels up to 16384 octets instead of 1024, for WHATWG-style callers; the default is unchanged (`PUNY-usyzlrmo`).
@@ -17,6 +19,8 @@
 * `normalization_profile_info()` gains a `label_length_cap` column, the longest A-label the profile reads or writes (`PUNY-usyzlrmo`).
 
 ## Bug fixes
+
+* `validate_domain(strict = TRUE)` counts the DNS limits, 63 octets per label and 253 per name, on the full `xn--` form, prefix included (RFC 1035 §2.3.4, #15).
 
 * `validate_domain()` and `puny_decode()` report `punycode_overflow` for a malformed `xn--` label whose Punycode value passes 2^31 - 1, as `punycode.js` does, instead of a truncation or range error (`PUNY-usyzlrmo`).
 

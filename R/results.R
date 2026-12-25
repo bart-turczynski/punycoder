@@ -1,24 +1,3 @@
-#' Summarize validation results
-#'
-#' Internal helper retained for tests.
-#'
-#' @param validation_result Result from validate_domain function
-#' @return Character vector with one summary string per domain: \code{"Valid"}
-#'   for valid domains, or semicolon-separated error messages for invalid ones.
-#' @keywords internal
-#' @noRd
-get_validation_summary <- function(validation_result) {
-  if (!inherits(validation_result, "punycoder_validation")) {
-    stop("Input must be a punycoder_validation object", call. = FALSE)
-  }
-
-  ifelse(
-    lengths(validation_result$errors) == 0L,
-    "Valid",
-    vapply(validation_result$errors, paste, character(1), collapse = "; ")
-  )
-}
-
 # Maximum number of per-domain blocks print.punycoder_validation emits.
 .validation_print_max <- 10L
 

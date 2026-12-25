@@ -36,6 +36,17 @@ Contact: bartek+punycoder@turczynski.pl
   - `inst/testdata/IdnaTestV2-17.0.0.txt`, version 17.0.0 (dated 2025-05-01)
     - Homepage: https://www.unicode.org/Public/17.0.0/idna/IdnaTestV2.txt
   - License: Unicode License v3 (https://www.unicode.org/license.txt)
+- `tests/testthat/fixtures/NormalizationTest-<version>.txt.xz` are the official
+  UAX #15 conformance files, one per shipped Unicode version, from the Unicode
+  Character Database. `data-raw/fetch_idna_fixtures.R` removes the comment at
+  the end of each row, keeps the header with Unicode's notice, and compresses
+  the result. They are used by `tests/testthat/test-nfc.R` and are not
+  installed with the package.
+  - `NormalizationTest-16.0.0.txt.xz`, version 16.0.0 (dated 2024-04-30)
+    - Homepage: https://www.unicode.org/Public/16.0.0/ucd/NormalizationTest.txt
+  - `NormalizationTest-17.0.0.txt.xz`, version 17.0.0 (dated 2025-06-30)
+    - Homepage: https://www.unicode.org/Public/17.0.0/ucd/NormalizationTest.txt
+  - License: Unicode License v3 (https://www.unicode.org/license.txt)
 
 ## Inspiration and compatibility notes
 

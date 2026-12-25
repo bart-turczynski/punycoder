@@ -115,7 +115,6 @@ punycoder/
 │   ├── validators.R   # Input validation functions
 │   └── zzz.R         # Package initialization
 ├── src/               # C++ implementation
-│   ├── init.c        # R package registration
 │   ├── punycoder.cpp  # Main Rcpp wrapper
 │   ├── url_parser.cpp # URL parsing logic
 │   ├── Makevars.in    # Template for optional libidn2 flags

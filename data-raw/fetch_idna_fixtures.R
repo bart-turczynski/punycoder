@@ -1,8 +1,11 @@
 #!/usr/bin/env Rscript
 #
-# Fetch the official UTS #46 conformance corpus (IdnaTestV2.txt) for every
-# Unicode version punycoder ships a table set for, and vendor one copy per
-# version under inst/testdata/.
+# Fetch Unicode's two conformance files for every Unicode version punycoder
+# ships a table set for, and vendor one copy of each per version:
+#
+# - IdnaTestV2.txt, the UTS #46 corpus, under inst/testdata/;
+# - NormalizationTest.txt, the UAX #15 corpus, under tests/testthat/fixtures/,
+#   which is not installed (#13).
 #
 # Run from the package root:  Rscript data-raw/fetch_idna_fixtures.R
 #
@@ -13,9 +16,12 @@
 # version, because the file NAME is identical across versions and a flat cache
 # would silently serve one version's corpus to another version's run.
 #
-# Each corpus is copied VERBATIM: the expectations are only meaningful as the
+# IdnaTestV2 is copied VERBATIM: the expectations are only meaningful as the
 # bytes Unicode published, and the parser in tests/testthat/helper-idna.R reads
-# the upstream format directly. Nothing here rewrites or filters the file.
+# the upstream format directly. NormalizationTest keeps its header (Unicode's
+# notice) and every row, but not the comment that spells each row out in
+# characters and names: that is two thirds of 2.8 MB per version. It is then
+# compressed with xz.
 
 # The versions to vendor. Kept in sync with PUNYCODER_UNICODE_VERSIONS in
 # src/punycoder_unicode_version.h -- i.e. with what unicode_versions() reports.
@@ -55,6 +61,11 @@ fetch <- function(name, base, cache_dir) {
       }, error = function(e) {
         message("  failed: ", conditionMessage(e))
         FALSE
+      }, warning = function(w) {
+        # R reports a download that broke off as a warning, and would leave the
+        # partial file in the cache for the next run.
+        message("  failed: ", conditionMessage(w))
+        FALSE
       })
       if (ok) break
       unlink(dest)
@@ -64,6 +75,50 @@ fetch <- function(name, base, cache_dir) {
     }
   }
   dest
+}
+
+# NormalizationTest.txt without its row comments. Read and written as bytes,
+# so the notice's non-ASCII characters survive any locale.
+strip_normalization_test <- function(lines, version) {
+  first_part <- grep("^@Part0", lines)
+  title <- sprintf("# NormalizationTest-%s.txt", version)
+  if (length(first_part) != 1L || !identical(lines[[1L]], title) ||
+        !identical(lines[[length(lines)]], "# EOF")) {
+    stop("not a complete NormalizationTest file for Unicode ", version)
+  }
+  header <- lines[seq_len(first_part - 1L)]
+  body <- sub("[[:space:]]*#.*$", "", lines[first_part:length(lines)],
+              useBytes = TRUE)
+  body <- body[nzchar(body)]
+  # Everything left is a part marker or five fields of code points.
+  row <- "^([0-9A-F]{4,6}( [0-9A-F]{4,6})*;){5}$"
+  is_part <- grepl("^@Part[0-9]+$", body)
+  if (sum(!is_part) < 19000L || !all(is_part | grepl(row, body))) {
+    stop("unexpected line in NormalizationTest for Unicode ", version)
+  }
+  c(
+    header,
+    "# punycoder: row comments removed by data-raw/fetch_idna_fixtures.R",
+    "#",
+    body
+  )
+}
+
+vendor_normalization_test <- function(version, cache_dir) {
+  src <- fetch(
+    "NormalizationTest.txt",
+    sprintf("https://www.unicode.org/Public/%s/ucd", version),
+    cache_dir
+  )
+  lines <- strip_normalization_test(
+    readLines(src, encoding = "bytes", warn = FALSE), version
+  )
+  dest <- file.path("tests", "testthat", "fixtures",
+                    sprintf("NormalizationTest-%s.txt.xz", version))
+  con <- xzfile(dest, "wb", compression = 9L)
+  on.exit(close(con))
+  writeLines(lines, con, sep = "\n", useBytes = TRUE)
+  message(sprintf("wrote %s (%d lines)", dest, length(lines)))
 }
 
 for (version in unicode_versions) {
@@ -85,4 +140,6 @@ for (version in unicode_versions) {
   file.copy(src, dest, overwrite = TRUE)
   message(sprintf("wrote %s (%d lines, %s)", dest, length(lines),
                   sub("^#\\s*", "", lines[[2L]])))
+
+  vendor_normalization_test(version, cache_dir)
 }

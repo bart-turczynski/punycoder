@@ -102,7 +102,7 @@ See ADR-009.
 | `unicode_tables_16_0_0.cpp` / `.h`, `unicode_tables_17_0_0.cpp` / `.h` | **Generated** vendored Unicode data, one self-contained unit per shipped version, each ending in a `struct Tables` facade. |
 | `punycoder_unicode_version.h` / `.cpp` | **Leaf.** `PUNYCODER_UNICODE_VERSIONS(X)`, `UnicodeVersion`, `kDefaultUnicodeVersion`, string↔enum helpers. |
 | `unicode_tables_registry.h` | Resolves the facade column; included only by the two units that instantiate the pipeline. |
-| `init.c`, `RcppExports.cpp` | C entry points / **generated** Rcpp glue. |
+| `RcppExports.cpp` | **Generated** Rcpp glue: the C entry points and their registration (`R_init_punycoder`). |
 
 ### Native Code
 
@@ -265,6 +265,7 @@ Grouped by concern; add tests to the matching file for any user-visible change:
 | `test-backends` | libidn2 vs fallback parity. |
 | `test-normalize` | `host_normalize` behavior + profile flags. |
 | `test-idna-conformance` | UTS #46 conformance vectors, once per shipped Unicode version (`inst/testdata/IdnaTestV2-<version>.txt`). |
+| `test-nfc` | NFC alone, against Unicode's NormalizationTest file, once per shipped Unicode version (`tests/testthat/fixtures/NormalizationTest-<version>.txt.xz`). |
 | `test-validators` | Predicate/validation helpers. |
 | `test-contracts` | NA / error policy (strict vs non-strict). |
 | `test-unicode`, `test-internals`, `test-lifecycle`, `test-performance` | Supporting coverage. |

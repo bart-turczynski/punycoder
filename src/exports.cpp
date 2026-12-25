@@ -1,9 +1,12 @@
 #include <Rcpp.h>
 
+#include <cstdint>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "punycoder_core.h"
+#include "punycoder_nfc.h"
 #include "punycoder_normalize.h"
 #include "punycoder_unicode_version.h"
 
@@ -322,4 +325,34 @@ Rcpp::List unicode_versions_cpp() {
 // [[Rcpp::export]]
 double encode_call_count_cpp() {
     return static_cast<double>(punycoder::punycode_encode_call_count());
+}
+
+// Test-only: NFC of each string under one shipped version's tables, so the
+// suite can check nfc() alone against Unicode's NormalizationTest file (#13).
+// host_normalize() cannot stand in for it: mapping runs first there, and most
+// of that file's strings are not hosts. Ill-formed UTF-8 is an error.
+//
+// [[Rcpp::export]]
+Rcpp::CharacterVector nfc_cpp(Rcpp::CharacterVector x,
+                              std::string unicode_version) {
+    punycoder::UnicodeVersion version = punycoder::kDefaultUnicodeVersion;
+    if (!punycoder::unicode_version_from_string(unicode_version.c_str(),
+                                                version)) {
+        Rcpp::stop("Unsupported Unicode version: " + unicode_version);
+    }
+
+    Rcpp::CharacterVector out(x.size());
+    for (R_xlen_t i = 0; i < x.size(); ++i) {
+        if (Rcpp::CharacterVector::is_na(x[i])) {
+            out[i] = NA_STRING;
+            continue;
+        }
+        const std::vector<uint32_t> cps =
+            punycoder::utf8_to_codepoints(Rcpp::as<std::string>(x[i]));
+        out[i] = Rcpp::String(
+            punycoder::codepoints_to_utf8(punycoder::nfc_at_version(cps, version)),
+            CE_UTF8
+        );
+    }
+    return out;
 }

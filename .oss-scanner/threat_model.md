@@ -81,7 +81,9 @@ linked so both backends exist, `gdb` and `valgrind` installed, no network.
 - Corpora: `inst/testdata/IdnaTestV2-16.0.0.txt` and `-17.0.0.txt` (Unicode
   UTS #46 conformance files, loaded by `tests/testthat/helper-idna.R`) and
   `inst/testdata/rfc3492_vectors.csv`; installed under
-  `system.file("testdata", package = "punycoder")`.
+  `system.file("testdata", package = "punycoder")`. Not installed:
+  `tests/testthat/fixtures/NormalizationTest-<version>.txt.xz` (Unicode's NFC
+  test files, loaded by `tests/testthat/helper-nfc.R`).
 
 ## How you rate severity
 
