@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "punycoder_core.h"
+#include "punycoder_label.h"
 #include "punycoder_nfc.h"
 #include "unicode_tables_registry.h"
 
@@ -69,7 +71,7 @@ bool has_ace_prefix(const std::vector<uint32_t>& label) {
 }
 
 // Resolve one split label (already mapped + NFC) to its U-label form. Decodes
-// xn-- labels; returns false on a Punycode/UTF-8 decode error. An empty label
+// xn-- labels; returns false when one does not decode. An empty label
 // resolves to an empty U-label: whether it is allowed is VerifyDnsLength's call
 // (UTS #46 section 4.2 step 4), made once the labels are encoded. `use_std3`
 // is the UseSTD3ASCIIRules flag: off, the xn-- basic part may hold any ASCII
@@ -85,15 +87,10 @@ bool resolve_label(const std::vector<uint32_t>& piece, LabelWork& work,
     }
 
     work.from_alabel = true;
-    work.alabel = codepoints_to_utf8(piece);  // ASCII
-    try {
-        const std::string ulabel =
-            punycode_decode_label_fallback(work.alabel, use_std3, max_length);
-        work.cps = utf8_to_codepoints(ulabel);
-    } catch (const PunycoderError&) {
-        return false;
-    }
-    return true;
+    work.alabel = codepoints_to_utf8(piece);  // ASCII, or it does not decode
+    Decoded decoded = punycode_decode(work.alabel, use_std3, max_length);
+    work.cps = std::move(decoded.value);
+    return decoded.ok;
 }
 
 // The table-dependent half of the pipeline. Same rationale as Nfc<T> in
@@ -355,25 +352,23 @@ struct Normalizer {
 
         if (work.from_alabel) {
             // Require the U-label to re-encode to the identical A-label (RFC 5891
-            // §5.4 canonical form).
-            std::string reencoded;
-            try {
-                reencoded = punycode_encode_label_fallback(codepoints_to_utf8(work.cps));
-            } catch (const PunycoderError&) {  // # nocov
-                return false;  // # nocov (already-validated label cannot fail re-encode)
-            }
-            if (reencoded != work.alabel) return false;
+            // §5.4 canonical form). An ASCII label has no A-label.
+            if (!has_non_ascii(work.cps)) return false;
+            const Encoded reencoded = punycode_encode(work.cps);
+            if (!reencoded.ok || reencoded.value != work.alabel) return false;
             out = work.alabel;
             return true;
         }
 
+        if (!has_non_ascii(work.cps)) {
+            out = codepoints_to_utf8(work.cps);  // already lowercased by mapping
+            return true;
+        }
+
         // A label that needs encoding encodes to >= 4 + n octets; see
-        // kAcePrefixOctets above. Checked on the code points, before building
-        // the UTF-8 the encoder would take.
+        // kAcePrefixOctets above.
         if (opts.verify_dns_length &&
-            work.cps.size() > kMaxLabelOctets - kAcePrefixOctets &&
-            std::any_of(work.cps.begin(), work.cps.end(),
-                        [](uint32_t cp) { return cp >= 0x80; })) {
+            work.cps.size() > kMaxLabelOctets - kAcePrefixOctets) {
             return false;
         }
 
@@ -385,38 +380,25 @@ struct Normalizer {
         // (PUNY-usyzlrmo). The same >= 4 + n bound rejects most over-long
         // labels before encoding.
         const std::size_t limit = opts.label_length_limit();
-        if (work.cps.size() > limit - kAcePrefixOctets &&
-            std::any_of(work.cps.begin(), work.cps.end(),
-                        [](uint32_t cp) { return cp >= 0x80; })) {
+        if (work.cps.size() > limit - kAcePrefixOctets) return false;
+
+        // The encoder itself refuses (punycode_overflow) only a label long
+        // enough to push a delta past 2^31 - 1, reachable only under
+        // cap_label_length = FALSE.
+        Encoded encoded = punycode_encode(work.cps);
+        if (!encoded.ok || encoded.value.size() > limit) return false;
+
+        // The 2^31 - 1 bound is checked on each emitted delta when encoding,
+        // but on i = oldi + delta when decoding, so a delta just under the
+        // bound can encode to an A-label that does not decode (punycode.js
+        // shares the asymmetry). Only labels past 1024 octets get near the
+        // bound, so only the uncapped profile pays for decoding its output
+        // back, to stay idempotent (PUNY-usyzlrmo).
+        if (!opts.cap_label_length &&
+            !punycode_decode(encoded.value, opts.use_std3, limit).ok) {
             return false;
         }
-
-        const std::string utf8 = codepoints_to_utf8(work.cps);
-        if (has_non_ascii(utf8)) {
-            try {
-                out = punycode_encode_label_fallback(utf8);
-            } catch (const PunycoderError&) {
-                // punycode_overflow: a label long enough to push a delta past
-                // 2^31 - 1, reachable only under cap_label_length = FALSE.
-                return false;
-            }
-            if (out.size() > limit) return false;
-            // The 2^31 - 1 bound is checked on each emitted delta when
-            // encoding, but on i = oldi + delta when decoding, so a delta just
-            // under the bound can encode to an A-label that does not decode
-            // (punycode.js shares the asymmetry). Only labels past 1024
-            // octets get near the bound, so only the uncapped profile pays
-            // for decoding its output back, to stay idempotent (PUNY-usyzlrmo).
-            if (!opts.cap_label_length) {
-                try {
-                    punycode_decode_label_fallback(out, opts.use_std3, limit);
-                } catch (const PunycoderError&) {
-                    return false;
-                }
-            }
-        } else {
-            out = utf8;  // ASCII label, already lowercased by mapping
-        }
+        out = std::move(encoded.value);
         return true;
     }
 

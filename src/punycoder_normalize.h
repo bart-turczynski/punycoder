@@ -8,7 +8,7 @@
 
 #include <string>
 
-#include "punycoder_core.h"
+#include "punycoder_label.h"
 #include "punycoder_unicode_version.h"
 
 namespace punycoder {
@@ -57,9 +57,9 @@ struct NormalizeOptions {
 
 // Normalize a single host to its canonical comparison form per the ratified
 // contract under the given profile flags. Never throws on invalid *data*
-// (returns {false, ""}); that NA-on-invalid style contract is implemented by
-// catching internal PunycoderError exceptions, so embedders must compile this
-// code with C++ exception handling enabled. The input is a well-formed
+// (returns {false, ""}); for ill-formed UTF-8 that means catching an internal
+// PunycoderError, so embedders must compile this code with C++ exception
+// handling enabled. The input is a well-formed
 // (possibly empty) UTF-8 std::string. With the default `opts` (all flags true)
 // this is the strict uts46-nontransitional-std3-v6 profile.
 HostNormalizeResult host_normalize_one(const std::string& input,

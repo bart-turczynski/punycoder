@@ -36,7 +36,8 @@ Most important (native code parsing untrusted bytes):
 - `src/punycoder_utf8.cpp`: UTF-8 decoder (overlong, surrogate, truncation
   checks) and encoder. Every non-ASCII path goes through it.
 - `src/punycoder_algorithm.cpp`: in-tree RFC 3492 encoder/decoder. Integer
-  overflow guards, the insert loop, the `kMaxLabelLength` (1024 bytes) cap.
+  overflow guards, the insert loop, the `kMaxLabelLength` (1024 bytes) cap
+  (declared in `src/punycoder_label.h`).
 - `src/punycoder_normalize.cpp`: the UTS #46 pipeline (`host_normalize_one`):
   terminal-dot capture, mapping, label split, A-label decode and canonical
   re-encode check, CheckBidi, CheckJoiners, DNS length.
@@ -151,7 +152,7 @@ Documented design choices, not bugs:
   accelerator, never the IDNA engine (ADR-003, ADR-008).
 
 Patches: minimal C++ or R fixes in the package's style (core declarations in
-`src/punycoder_core.h`, `#ifdef PUNYCODER_USE_LIBIDN2` only in
+`src/punycoder_core.h`, those for `xn--` labels in `src/punycoder_label.h`, `#ifdef PUNYCODER_USE_LIBIDN2` only in
 `src/punycoder_backend.cpp`, never hand-edit `src/unicode_tables_*` or
 `*RcppExports*`; fix the generator in `data-raw/` instead). Add a `testthat`
 regression test next to the existing tests for that area

@@ -65,11 +65,11 @@ files touch R semantics.
 └──────────────────────────────────────────────────────────────────┘
 ```
 
-All declarations for the core live in a single header, `src/punycoder_core.h`;
-implementations are split by responsibility across `src/*.cpp`. Editing that
-header (especially the `ErrorCode` enum) requires a **clean rebuild** — R's build
-does not track header dependencies, so stale `.o` files cause silent ABI skew.
-See ADR-009.
+The core's declarations live in `src/punycoder_core.h`, except for the parts
+with a header of their own (ADR-009, and the module map below); implementations
+are split by responsibility across `src/*.cpp`. Editing a header (especially the
+`ErrorCode` enum) requires a **clean rebuild** — R's build does not track header
+dependencies, so stale `.o` files cause silent ABI skew.
 
 ## Module map
 
@@ -89,15 +89,16 @@ See ADR-009.
 
 | File | Responsibility |
 |---|---|
-| `punycoder_core.h` | All core declarations (single header). |
+| `punycoder_core.h` | Core declarations: error codes, UTF-8, the domain layer. |
+| `punycoder_label.h` | The `xn--` label layer: codec and backends on code points, refusals as values, the two label length limits. |
 | `exports.cpp` | Rcpp boundary: NA/strict policy, error prefixes, introspection. |
 | `punycoder_domain.cpp` | `encode_domain`, `decode_domain`, `check_domain` over one routine for a label, `append_label`: length, hyphen, character and `xn--` rules, `strict`; the URL check. |
 | `punycoder_normalize.cpp` / `.h` | `host_normalize_one`: the UTS #46 pipeline. |
 | `punycoder_nfc.cpp` / `.h` | Unicode NFC (UAX #15) used by the normalizer. |
 | `punycoder_backend.cpp` | `select_label_backend` + the `libidn2` adapter (all `#ifdef PUNYCODER_USE_LIBIDN2` live here). |
-| `punycoder_algorithm.cpp` | RFC 3492 reference encoder/decoder (fallback). |
+| `punycoder_algorithm.cpp` | The in-tree RFC 3492 encoder/decoder (fallback). |
 | `punycoder_utf8.cpp` | UTF-8 ↔ codepoint conversion + ASCII helpers. |
-| `punycoder_errors.cpp` | `PunycoderError`, its `ErrorCode` → text map, and `throw_error(ErrorCode, …)`. |
+| `punycoder_errors.cpp` | `PunycoderError`, its `ErrorCode` → text map, and `throw_error(ErrorCode)`. |
 | `unicode_tables_16_0_0.cpp` / `.h`, `unicode_tables_17_0_0.cpp` / `.h` | **Generated** vendored Unicode data, one self-contained unit per shipped version, each ending in a `struct Tables` facade. |
 | `punycoder_unicode_version.h` / `.cpp` | **Leaf.** `PUNYCODER_UNICODE_VERSIONS(X)`, `UnicodeVersion`, `kDefaultUnicodeVersion`, string↔enum helpers. |
 | `unicode_tables_registry.h` | Resolves the facade column; included only by the two units that instantiate the pipeline. |
@@ -151,7 +152,7 @@ The full normative algorithm and worked examples are in
 function pointers + a name):
 
 - `automatic` → `"libidn2+fallback"` when libidn2 is compiled in (libidn2 first,
-  fallback on exception); otherwise `"fallback"`.
+  the fallback for a label it refuses); otherwise `"fallback"`.
 - `"libidn2"` forces native; `"fallback"` forces the in-tree algorithm.
 
 libidn2 is a **Punycode accelerator only**, never the IDNA engine — normalization

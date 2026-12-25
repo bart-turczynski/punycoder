@@ -206,6 +206,10 @@ stale `.o` files against the new header (ABI skew).
 **Consequences.** Header edits are a rebuild hazard, not a routine change. Keep
 new logic in the file that owns its concern rather than spreading it.
 
+**Amended 2026-12-25 (#20).** Four parts declare themselves in a header of their
+own: `punycoder_nfc.h`, `punycoder_normalize.h`, `punycoder_unicode_version.h`
+and, for `xn--` labels, `punycoder_label.h`.
+
 ---
 
 ## ADR-010 — Trailing FQDN root dot is permitted (documented profile divergence)

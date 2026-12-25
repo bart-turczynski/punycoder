@@ -17,7 +17,7 @@ namespace {
 }
 // # nocov end
 
-std::string format_error(ErrorCode code, const std::string& detail) {
+std::string format_error(ErrorCode code, const char* detail) {
     switch (code) {
     case ErrorCode::invalid_punycode_digit:
         return "Invalid punycode digit";
@@ -33,8 +33,6 @@ std::string format_error(ErrorCode code, const std::string& detail) {
         return "Invalid UTF-8 code point";
     case ErrorCode::invalid_unicode_code_point:
         return "Invalid Unicode code point";  // # nocov (guarded upstream)
-    case ErrorCode::empty_domain_label:
-        return "Domain label cannot be empty";  // # nocov (guarded upstream)
     case ErrorCode::invalid_punycode_label:
         return "Invalid punycode label";
     case ErrorCode::punycode_overflow:
@@ -67,7 +65,7 @@ std::string format_error(ErrorCode code, const std::string& detail) {
     case ErrorCode::label_length_limit:
         return "Domain label exceeds maximum supported length";
     case ErrorCode::backend_failure:
-        if (!detail.empty()) {
+        if (*detail != '\0') {
             return detail;
         }
         return "Backend failure";  // # nocov (backend_failure always carries detail)
@@ -81,10 +79,7 @@ std::string format_error(ErrorCode code, const std::string& detail) {
 // The text is built in here, not in throw_error(), so that no string is alive
 // there when the exception leaves: a cleanup on its way costs almost as much as
 // one more function (#18).
-PunycoderError::PunycoderError(ErrorCode code)
-    : std::runtime_error(format_error(code, "")), code_(code) {}
-
-PunycoderError::PunycoderError(ErrorCode code, const std::string& detail)
+PunycoderError::PunycoderError(ErrorCode code, const char* detail)
     : std::runtime_error(format_error(code, detail)), code_(code) {}
 
 ErrorCode PunycoderError::code() const noexcept {
@@ -107,8 +102,6 @@ const char* error_code_name(ErrorCode code) noexcept {
         return "invalid_utf8_code_point";
     case ErrorCode::invalid_unicode_code_point:
         return "invalid_unicode_code_point";  // # nocov (guarded upstream)
-    case ErrorCode::empty_domain_label:
-        return "empty_domain_label";  // # nocov (guarded upstream)
     case ErrorCode::invalid_punycode_label:
         return "invalid_punycode_label";
     case ErrorCode::punycode_overflow:
@@ -150,10 +143,6 @@ const char* error_code_name(ErrorCode code) noexcept {
 
 [[noreturn]] void throw_error(ErrorCode code) {
     throw PunycoderError(code);
-}
-
-[[noreturn]] void throw_error(ErrorCode code, const std::string& detail) {
-    throw PunycoderError(code, detail);
 }
 
 }  // namespace punycoder

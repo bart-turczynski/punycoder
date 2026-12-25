@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <string>
+#include <vector>
+
+#include "punycoder_label.h"
 
 namespace punycoder {
 
@@ -40,16 +43,20 @@ size_t count_codepoints(const std::string& utf8, size_t end) {
 // RFC 5891 §5.4 / UTS-46: a valid A-label is canonical, i.e. it must re-encode
 // to exactly itself. The xn-- prefix is compared case-insensitively (already
 // guaranteed by the prefix detector); the payload must match byte-for-byte,
-// which rejects uppercase digits and other non-canonical encodings.
+// which rejects uppercase digits and other non-canonical encodings. An ASCII
+// label has no A-label, so what decodes to one is not canonical either.
 bool is_canonical_alabel(
     const std::string& alabel,
-    const std::string& decoded,
+    const std::vector<uint32_t>& decoded,
     const LabelBackend& backend
 ) {
-    const std::string reencoded = backend.encode(decoded);
-    return starts_with_xn_prefix(reencoded) &&
-           reencoded.compare(4, std::string::npos,
-                             alabel, 4, std::string::npos) == 0;
+    if (!has_non_ascii(decoded)) {
+        return false;
+    }
+    const Encoded reencoded = backend.encode(decoded);
+    return reencoded.ok &&
+           reencoded.value.compare(4, std::string::npos,
+                                   alabel, 4, std::string::npos) == 0;
 }
 
 // The one path for a label: checks it, then appends to `out` what it becomes.
@@ -107,27 +114,35 @@ void append_label(
             return;
         }
         // Non-strict callers keep the lenient best-effort decode.
-        const std::string decoded = backend.decode(label);
-        if (strict && !is_canonical_alabel(label, decoded, backend)) {
+        const Decoded decoded = backend.decode(label);
+        if (!decoded.ok) {
+            throw PunycoderError(decoded.error, decoded.detail);
+        }
+        if (strict && !is_canonical_alabel(label, decoded.value, backend)) {
             // Behaviorally covered (non-canonical A-label test in
             // test-validators.R); the tool does not credit this throw.
             throw PunycoderError(ErrorCode::invalid_punycode_label);  // # nocov
         }
-        out += purpose == Purpose::decode ? decoded : label;
+        if (purpose == Purpose::decode) {
+            out += codepoints_to_utf8(decoded.value);
+        } else {
+            out += label;
+        }
         return;
     }
 
+    // Refuses ill-formed UTF-8, so it runs even where the label is not encoded.
+    const std::vector<uint32_t> ulabel = utf8_to_codepoints(label);
     if (purpose != Purpose::encode && !strict) {
-        // The backend.encode call below would normally walk the UTF-8; on
-        // this branch it doesn't run, so validate directly to preserve the
-        // contract that any non-ASCII label is checked for well-formed UTF-8.
-        utf8_to_codepoints(label);
         out += label;
         return;
     }
 
-    const std::string encoded = backend.encode(label);
-    if (dns_limits && encoded.size() > kMaxDnsLabelOctets) {
+    const Encoded encoded = backend.encode(ulabel);
+    if (!encoded.ok) {
+        throw PunycoderError(encoded.error, encoded.detail);  // # nocov (needs a longer label)
+    }
+    if (dns_limits && encoded.value.size() > kMaxDnsLabelOctets) {
         throw PunycoderError(ErrorCode::encoded_label_too_long);
     }
     // The input cap above bounds the U-label at kMaxLabelLength bytes, not
@@ -138,10 +153,10 @@ void append_label(
     // pre-encode bound is needed. Only an emitted A-label is capped: strict
     // decode and check also encode a non-ASCII label, as a check, and must
     // accept that U-label as before.
-    if (purpose == Purpose::encode && encoded.size() > kMaxLabelLength) {
+    if (purpose == Purpose::encode && encoded.value.size() > kMaxLabelLength) {
         throw PunycoderError(ErrorCode::label_length_limit);
     }
-    out += purpose == Purpose::decode ? label : encoded;
+    out += purpose == Purpose::decode ? label : encoded.value;
 }
 
 bool looks_like_url_input(const std::string& input) {

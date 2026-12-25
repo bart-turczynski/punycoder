@@ -1,5 +1,7 @@
 #include "punycoder_core.h"
 
+#include <algorithm>
+
 namespace punycoder {
 
 std::vector<uint32_t> utf8_to_codepoints(const std::string& input) {
@@ -97,13 +99,9 @@ std::string codepoints_to_utf8(const std::vector<uint32_t>& codepoints) {
     return output;
 }
 
-bool has_non_ascii(const std::string& input) {
-    for (unsigned char c : input) {
-        if (c > 0x7F) {
-            return true;
-        }
-    }
-    return false;
+bool has_non_ascii(const std::vector<uint32_t>& codepoints) {
+    return std::any_of(codepoints.begin(), codepoints.end(),
+                       [](uint32_t cp) { return cp > 0x7F; });
 }
 
 }  // namespace punycoder
