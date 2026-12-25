@@ -36,7 +36,7 @@
 
 * Under `strict = FALSE`, `puny_encode()`, `puny_decode()` and `validate_domain()` refuse a label whose only hyphen is straight after the prefix; 1.3.0 read `xn---a` as `xn--a` (RFC 3492 §6.2, #29).
 
-* With `strict = FALSE`, running out of memory is an error, not `NA` or an invalid name, and so is a result over 2 GB, in `host_normalize()` too (#31).
+* Running out of memory is now an error, not `NA` under `strict = FALSE` or an invalid name in `validate_domain()`; a result over 2 GB has its own error (#31).
 
 * `validate_domain()` and `puny_decode()` report `punycode_overflow` for a malformed `xn--` label whose Punycode value passes 2^31 - 1, as `punycode.js` does, instead of a truncation or range error (`PUNY-usyzlrmo`).
 

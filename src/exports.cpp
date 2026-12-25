@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <limits>
 #include <new>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -21,8 +22,8 @@ using DomainFn = std::string (*)(
 // The longest string R holds, in bytes.
 constexpr std::size_t kMaxRString = std::numeric_limits<int>::max();
 
-// A result as an R string. Rcpp::String hands R the length as an int, so a
-// longer one would come back negative or cut short (#31).
+// A result as an R string. Rcpp::String hands R the length as an int: that of a
+// longer one would turn negative, or wrap and cut the string short (#31).
 Rcpp::String r_string(
     const std::string& value, std::size_t max_bytes = kMaxRString
 ) {
@@ -311,8 +312,8 @@ double encode_call_count_cpp() {
 
 // Test-only: what puny_encode() and puny_decode() do with a result over the
 // length R can hold, without making one of 2 GB, and with a lack of memory
-// (#31). The codec here returns the name as it is, and the empty name is the one
-// it has no memory for.
+// (#31). The codec here returns the name as it is, has no memory for the empty
+// one, and fails on "?" for a reason that is not about the name.
 //
 // [[Rcpp::export]]
 Rcpp::CharacterVector transform_limits_cpp(Rcpp::CharacterVector x, bool strict,
@@ -321,6 +322,9 @@ Rcpp::CharacterVector transform_limits_cpp(Rcpp::CharacterVector x, bool strict,
                               const punycoder::LabelBackend&, bool) {
         if (domain.empty()) {
             throw std::bad_alloc();
+        }
+        if (domain == "?") {
+            throw std::runtime_error("not about the name");
         }
         return domain;
     };
