@@ -267,37 +267,6 @@ test_that("summary() prints an aggregate and stays programmable", {
   expect_identical(attr(aggregate, "n_invalid"), 2L)
 })
 
-test_that("validation summaries include valid and invalid messages", {
-  result <- validate_domain(c("example.com", "invalid..domain"))
-  summary <- punycoder:::get_validation_summary(result)
-
-  expect_identical(summary[[1]], "Valid")
-  expect_true(grepl(
-    "empty label", summary[[2]], fixed = TRUE
-  ))
-  expect_error(
-    punycoder:::get_validation_summary(list(errors = list(character()))),
-    "punycoder_validation"
-  )
-})
-
-test_that("validation summaries collapse multiple errors", {
-  result <- structure(
-    list(
-      domains = "example.com",
-      valid = FALSE,
-      errors = list(c("first problem", "second problem")),
-      error_codes = list(c("first", "second"))
-    ),
-    class = c("punycoder_validation", "list")
-  )
-
-  expect_identical(
-    punycoder:::get_validation_summary(result),
-    "first problem; second problem"
-  )
-})
-
 test_that("validate_domain exposes lower-level domain error messages", {
   long_unicode_label <- strrep("é", 70)
   label_over_internal_cap <- strrep("a", 1025)

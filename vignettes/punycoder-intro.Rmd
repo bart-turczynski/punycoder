@@ -205,9 +205,6 @@ options(punycoder.strict = FALSE)
 
 # Check current setting
 getOption("punycoder.strict")
-
-# Set encoding preference
-options(punycoder.encoding = "UTF-8")
 ```
 
 ## Integration with Other Packages
