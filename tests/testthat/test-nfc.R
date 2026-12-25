@@ -32,17 +32,17 @@ test_that("nfc() meets NormalizationTest's NFC conditions on every row", {
 })
 
 test_that("nfc() changes no code point that Part 1 does not list", {
-  # Every Unicode scalar value except U+0000, which an R string cannot hold.
-  scalars <- c(1:0xD7FF, 0xE000:0x10FFFF)
-  for (version in unicode_versions()) {
-    part1 <- nfc_load_test(nfc_fixture_path(version))$part1
-    expect_gt(length(part1), 17000L)
+  # The newest version's list: an older one leaves out the characters that came
+  # later, which a host under that version can't hold.
+  newest <- utils::tail(unicode_versions(), 1L)
+  part1 <- nfc_load_test(nfc_fixture_path(newest))$part1
+  expect_gt(length(part1), 17000L)
 
-    others <- setdiff(scalars, part1)
-    chars <- intToUtf8(others, multiple = TRUE)
-    changed <- others[punycoder:::.nfc(chars) != chars]
-    expect_identical(sprintf("U+%04X", changed), character(0), info = version)
-  }
+  # Every Unicode scalar value except U+0000, which an R string cannot hold.
+  others <- setdiff(c(1:0xD7FF, 0xE000:0x10FFFF), part1)
+  chars <- intToUtf8(others, multiple = TRUE)
+  changed <- others[punycoder:::.nfc(chars) != chars]
+  expect_identical(sprintf("U+%04X", changed), character(0))
 })
 
 test_that(".nfc() passes NA through", {

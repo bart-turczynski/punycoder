@@ -59,6 +59,14 @@ const BidiDifference BIDI_OF_17_0_0[] = {
   {0x1B42, ucd::BidiClass::NSM}
 };
 
+constexpr bool same(const char* a, const char* b) {
+  return *a == *b && (*a == '\0' || same(a + 1, b + 1));
+}
+static_assert(same(kDefaultUnicodeVersion, "16.0.0") ||
+              same(kDefaultUnicodeVersion, "17.0.0") ||
+              same(kDefaultUnicodeVersion, "18.0.0"),
+              "kDefaultUnicodeVersion must be a shipped version");
+
 }  // namespace
 
 const UnicodeVersion UNICODE_VERSIONS[] = {

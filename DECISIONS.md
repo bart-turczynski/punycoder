@@ -943,13 +943,15 @@ nothing. `Bidi_Class` is the one property with a list of changes because it is
 the only one that has needed it.
 
 **Consequences.** With 16.0.0 and 17.0.0 the built library went from 740 KB to
-494 KB (macOS, arm64). The list for 16.0.0 takes 376 bytes.
+494 KB (macOS, arm64). With 18.0.0 as the third version it is 511 KB: on Linux
+475 KB, where three full sets take 1,000 KB. The default version is not slower.
 
 `Normalizer<T>`, `nfc<T>`, the table facades and the version macro are gone: the
 pipeline is plain functions on one set of tables, and the bounds of ADR-013 and
 ADR-014 inline as before. Adding a version is one run of the generator and one of
 `data-raw/fetch_idna_fixtures.R`. Its two conformance files (ADR-004) are now
-nearly the whole cost of an older version.
+nearly the whole cost of an older version: 170 KB of the source package, and
+776 KB installed.
 
 `nfc()` has no version. For the characters of an older version its answer is that
 version's, which each version's NormalizationTest file confirms.
@@ -957,7 +959,7 @@ version's, which each version's NormalizationTest file confirms.
 18.0.0 is the first update here that changed characters which existed: three
 Balinese vowel signs (U+1B3A, U+1B3C, U+1B42) went from `Bidi_Class` NSM to L.
 Balinese names keep their answers. In a name with right-to-left text RFC 5893 now
-refuses these signs inside a right-to-left label, where NSM was allowed (rule 2),
+refuses these signs in a right-to-left label, where NSM was allowed (rule 2),
 and accepts one at the end of a left-to-right label after a symbol, where L must
 come last (rule 6). Every other name that 17.0.0 accepted has the same value.
 
