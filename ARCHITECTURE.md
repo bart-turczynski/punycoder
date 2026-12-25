@@ -60,7 +60,7 @@ files touch R semantics.
                 │ std::string / std::vector only, below this line
 ┌───────────────▼────────────────────────────────────────────────────┐
 │ Core  (namespace punycoder, src/*.cpp + punycoder_core.h)           │
-│   service → domain/normalize → backend → algorithm/nfc/utf8 →       │
+│   domain/normalize → backend → algorithm/nfc/utf8 →                 │
 │   vendored Unicode tables.                                          │
 └──────────────────────────────────────────────────────────────────┘
 ```
@@ -91,14 +91,13 @@ See ADR-009.
 |---|---|
 | `punycoder_core.h` | All core declarations (single header). |
 | `exports.cpp` | Rcpp boundary: NA/strict policy, error prefixes, introspection. |
-| `punycoder_service.cpp` | `PunycodeService` facade wiring backend → domain layer, applies `strict`. |
-| `punycoder_domain.cpp` | `validate_and_parse_domain`, label rules (length, hyphens, `xn--`). |
+| `punycoder_domain.cpp` | `encode_domain`, `decode_domain`, `check_domain` over one routine for a label, `append_label`: length, hyphen, character and `xn--` rules, `strict`; the URL check. |
 | `punycoder_normalize.cpp` / `.h` | `host_normalize_one`: the UTS #46 pipeline. |
 | `punycoder_nfc.cpp` / `.h` | Unicode NFC (UAX #15) used by the normalizer. |
 | `punycoder_backend.cpp` | `select_label_backend` + the `libidn2` adapter (all `#ifdef PUNYCODER_USE_LIBIDN2` live here). |
 | `punycoder_algorithm.cpp` | RFC 3492 reference encoder/decoder (fallback). |
 | `punycoder_utf8.cpp` | UTF-8 ↔ codepoint conversion + ASCII helpers. |
-| `punycoder_errors.cpp` | `PunycoderError` + the `throw_error(ErrorCode, …)` map. |
+| `punycoder_errors.cpp` | `PunycoderError`, its `ErrorCode` → text map, and `throw_error(ErrorCode, …)`. |
 | `unicode_tables_16_0_0.cpp` / `.h`, `unicode_tables_17_0_0.cpp` / `.h` | **Generated** vendored Unicode data, one self-contained unit per shipped version, each ending in a `struct Tables` facade. |
 | `punycoder_unicode_version.h` / `.cpp` | **Leaf.** `PUNYCODER_UNICODE_VERSIONS(X)`, `UnicodeVersion`, `kDefaultUnicodeVersion`, string↔enum helpers. |
 | `unicode_tables_registry.h` | Resolves the facade column; included only by the two units that instantiate the pipeline. |
@@ -114,14 +113,17 @@ See ADR-009.
 
 ### `puny_encode("café.com")` (codec surface)
 
-1. `puny_encode()` (R) validates the input is character, non-URL-shaped
-   (`looks_like_url_input()` rejects full URLs with an actionable error), and
-   reads `strict`.
+1. `puny_encode()` (R) validates the input is character and reads `strict`.
 2. Dispatch through `.call_with_validation()` → `puny_encode_cpp` shim →
    `exports.cpp`.
-3. `exports.cpp` calls `PunycodeService`, which splits labels and hands each to
-   the selected `LabelBackend` for the RFC 3492 transform (`xn--` framing added
-   at the domain layer).
+3. `exports.cpp` picks the `LabelBackend` and calls `encode_domain()`
+   (`punycoder_domain.cpp`) for each name. That refuses a full URL with an
+   actionable error (`looks_like_url_input()`), then checks each label in
+   `append_label()` and hands a non-ASCII one to the backend, which returns its
+   `xn--` form (RFC 3492). `puny_decode()` and `validate_domain()` take the same
+   path through `decode_domain()` and `check_domain()`; only the last applies
+   the DNS length limits, and it puts a refusal in its result instead of
+   step 4.
 4. On failure: strict → `Rcpp::stop` with a contract prefix; non-strict →
    `NA_character_` for that element.
 
@@ -274,7 +276,7 @@ Grouped by concern; add tests to the matching file for any user-visible change:
 
 - **New host/IDNA behavior** → `host_normalize` / `puny_*`. URL parsing belongs
   upstack in `rurl`; punycoder no longer carries a URL surface (ADR-006).
-- **New error condition** → add an `ErrorCode` + `throw_error` mapping in
+- **New error condition** → add an `ErrorCode` + its text and name in
   `punycoder_errors.cpp`; R-facing prefixes are contract (ADR-007). Clean rebuild
   after editing the enum (ADR-009).
 - **Backend-specific code** → `punycoder_backend.cpp` only; never sprinkle

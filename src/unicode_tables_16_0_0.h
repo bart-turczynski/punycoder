@@ -61,7 +61,7 @@ inline bool nfc_inert(uint32_t cp) { return cp < 0x300; }
 // disallowed.
 IdnaStatus idna_lookup(uint32_t cp, const uint32_t *&map, uint32_t &len);
 
-// True if cp has general category Mn, Mc, or Me (UTS-46 rule V5).
+// True if cp has general category Mn, Mc, or Me (UTS-46 rule V6).
 bool is_combining_mark(uint32_t cp);
 
 // Bidi_Class of cp (RFC 5893 CheckBidi). Unlisted code points return L; they

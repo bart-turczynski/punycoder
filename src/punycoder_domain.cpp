@@ -1,32 +1,21 @@
 #include "punycoder_core.h"
 
 #include <algorithm>
-#include <cctype>
-#include <utility>
+#include <cstddef>
+#include <string>
 
 namespace punycoder {
 
 namespace {
 
-std::vector<std::string> split_on_dot(const std::string& domain) {
-    std::vector<std::string> parts;
-    parts.reserve(static_cast<size_t>(
-        std::count(domain.begin(), domain.end(), '.') + 1
-    ));
-    size_t start = 0;
-
-    for (size_t i = 0; i <= domain.size(); ++i) {
-        if (i == domain.size() || domain[i] == '.') {
-            parts.push_back(domain.substr(start, i - start));
-            start = i + 1;
-        }
-    }
-
-    return parts;
+// By range, not with <cctype>, which follows the locale: in a macOS UTF-8
+// locale std::isalpha() calls some bytes of non-ASCII characters letters.
+bool is_ascii_letter(unsigned char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
 }
 
 bool is_valid_ascii_domain_char(unsigned char c) {
-    return std::isalnum(c) != 0 || c == '-';
+    return is_ascii_letter(c) || (c >= '0' && c <= '9') || c == '-';
 }
 
 // DNS limits (RFC 1035 section 2.3.4), counted on the name as DNS carries it:
@@ -35,136 +24,125 @@ bool is_valid_ascii_domain_char(unsigned char c) {
 constexpr size_t kMaxDnsLabelOctets = 63;
 constexpr size_t kMaxDnsNameOctets = 253;
 
+// Why a name is read. The checks are the same but for these: only `check`
+// applies the DNS limits, and only `encode` caps the A-label it makes.
+enum class Purpose { encode, decode, check };
+
 // Code points in UTF-8 text: every byte but the continuation bytes. Never more
 // than the bytes, ill-formed text included; the labels are checked later.
-size_t count_codepoints(const std::string& utf8) {
-    return static_cast<size_t>(std::count_if(utf8.begin(), utf8.end(),
+size_t count_codepoints(const std::string& utf8, size_t end) {
+    return static_cast<size_t>(std::count_if(
+        utf8.begin(), utf8.begin() + static_cast<std::ptrdiff_t>(end),
         [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }
     ));
 }
 
-LabelInfo classify_label(
+// RFC 5891 §5.4 / UTS-46: a valid A-label is canonical, i.e. it must re-encode
+// to exactly itself. The xn-- prefix is compared case-insensitively (already
+// guaranteed by the prefix detector); the payload must match byte-for-byte,
+// which rejects uppercase digits and other non-canonical encodings.
+bool is_canonical_alabel(
+    const std::string& alabel,
+    const std::string& decoded,
+    const LabelBackend& backend
+) {
+    const std::string reencoded = backend.encode(decoded);
+    return starts_with_xn_prefix(reencoded) &&
+           reencoded.compare(4, std::string::npos,
+                             alabel, 4, std::string::npos) == 0;
+}
+
+// The one path for a label: checks it, then appends to `out` what it becomes.
+// That is its A-label for `encode`, its U-label for `decode` and, for `check`,
+// the form DNS carries, so that the length of `out` is the length DNS counts.
+// Without `strict`, `check` and `decode` do not encode a non-ASCII label but
+// append it as given.
+//
+// A refused name costs about 100 times an accepted one, nearly all of it the
+// exception on its way out, and every function it has to pass through adds to
+// that (#18). So this file throws where it refuses, not through throw_error(),
+// and `purpose` is a template argument here and in read_domain(): each of them
+// then has one caller and is inlined into encode_domain(), decode_domain() or
+// check_domain().
+template <Purpose purpose>
+void append_label(
     const std::string& label,
+    const LabelBackend& backend,
     bool strict,
-    bool verify_dns_length
+    std::string& out
 ) {
     if (label.empty()) {
-        throw_error(ErrorCode::domain_empty_label);
+        throw PunycoderError(ErrorCode::domain_empty_label);
     }
 
     // Hard length cap applied independently of DNS validation. This guard
     // keeps non-DNS raw codec modes from handing pathologically long labels to
     // the O(n^2) decoder (the encoder is O(n log n)) unbounded.
     if (label.size() > kMaxLabelLength) {
-        throw_error(ErrorCode::label_length_limit);
+        throw PunycoderError(ErrorCode::label_length_limit);
     }
 
-    LabelInfo info;
-    info.value = label;
-    info.has_xn_prefix = starts_with_xn_prefix(label);
-
-    if (strict) {
-        if (label.front() == '-' || label.back() == '-') {
-            // Behaviorally covered (see test-validators.R), but the coverage
-            // tool does not credit this nested guard throw.
-            throw_error(ErrorCode::domain_label_hyphen);  // # nocov
-        }
+    if (strict && (label.front() == '-' || label.back() == '-')) {
+        // Behaviorally covered (see test-validators.R), but the coverage tool
+        // does not credit this throw.
+        throw PunycoderError(ErrorCode::domain_label_hyphen);  // # nocov
     }
 
+    bool is_ascii = true;
     for (unsigned char c : label) {
         if (c >= 0x80) {
-            info.is_ascii = false;
-            continue;
-        }
-        if (strict && !is_valid_ascii_domain_char(c)) {
-            throw_error(ErrorCode::ascii_domain_characters);
+            is_ascii = false;
+        } else if (strict && !is_valid_ascii_domain_char(c)) {
+            throw PunycoderError(ErrorCode::ascii_domain_characters);
         }
     }
 
-    info.needs_encoding = !info.is_ascii;
-    info.needs_decoding = info.is_ascii && info.has_xn_prefix;
-
-    if (strict && verify_dns_length && info.is_ascii &&
-        label.size() > kMaxDnsLabelOctets) {
-        throw_error(ErrorCode::domain_label_too_long);
-    }
-
-    return info;
-}
-
-// Returns the label's length in octets as DNS counts it. Without `strict` a
-// label that needs encoding is not always encoded, and then this is the length
-// as given; only strict validation reads it.
-size_t plan_label_transform(
-    LabelInfo* label,
-    const LabelBackend& backend,
-    bool strict,
-    bool verify_dns_length,
-    DomainTransform transform
-) {
-    if (label->needs_decoding) {
-        std::string decoded = backend.decode(label->value);
-        if (strict) {
-            if (decoded.empty()) {
-                throw_error(ErrorCode::invalid_punycode_label);  // # nocov (backends reject empty decodes earlier)
-            }
-            // RFC 5891 §5.4 / UTS-46: a valid A-label is canonical, i.e. it
-            // must re-encode to exactly itself. The xn-- prefix is compared
-            // case-insensitively (already guaranteed by the prefix detector);
-            // the payload must match byte-for-byte, which rejects uppercase
-            // payloads and other non-canonical encodings. Non-strict callers
-            // keep the lenient best-effort decode.
-            std::string reencoded = backend.encode(decoded);
-            if (!starts_with_xn_prefix(reencoded) ||
-                reencoded.compare(4, std::string::npos,
-                                  label->value, 4, std::string::npos) != 0) {
-                // Behaviorally covered (non-canonical A-label test in
-                // test-validators.R); the tool does not credit this throw.
-                throw_error(ErrorCode::invalid_punycode_label);  // # nocov
-            }
+    const bool dns_limits = strict && purpose == Purpose::check;
+    if (is_ascii) {
+        if (dns_limits && label.size() > kMaxDnsLabelOctets) {
+            throw PunycoderError(ErrorCode::domain_label_too_long);
         }
-        if (transform == DomainTransform::decode) {
-            label->transformed = std::move(decoded);
+        if (!starts_with_xn_prefix(label)) {
+            out += label;
+            return;
         }
-        return label->value.size();
+        // Non-strict callers keep the lenient best-effort decode.
+        const std::string decoded = backend.decode(label);
+        if (strict && !is_canonical_alabel(label, decoded, backend)) {
+            // Behaviorally covered (non-canonical A-label test in
+            // test-validators.R); the tool does not credit this throw.
+            throw PunycoderError(ErrorCode::invalid_punycode_label);  // # nocov
+        }
+        out += purpose == Purpose::decode ? decoded : label;
+        return;
     }
 
-    if (!label->needs_encoding) {
-        return label->value.size();
-    }
-
-    if (transform != DomainTransform::encode && !strict) {
+    if (purpose != Purpose::encode && !strict) {
         // The backend.encode call below would normally walk the UTF-8; on
         // this branch it doesn't run, so validate directly to preserve the
         // contract that any non-ASCII label is checked for well-formed UTF-8.
-        utf8_to_codepoints(label->value);
-        return label->value.size();
+        utf8_to_codepoints(label);
+        out += label;
+        return;
     }
 
-    std::string encoded = backend.encode(label->value);
-    const size_t encoded_size = encoded.size();
-    if (strict && verify_dns_length && encoded_size > kMaxDnsLabelOctets) {
-        throw_error(ErrorCode::encoded_label_too_long);
+    const std::string encoded = backend.encode(label);
+    if (dns_limits && encoded.size() > kMaxDnsLabelOctets) {
+        throw PunycoderError(ErrorCode::encoded_label_too_long);
     }
     // The input cap above bounds the U-label at kMaxLabelLength bytes, not
     // the A-label it encodes to: spread-out code points can encode to more.
-    // Cap the output too, so every A-label emitted here decodes again
-    // (PUNY-rsnffxky, as finalize_label does for host_normalize() in
-    // PUNY-pcjmitrh). The input cap already bounds the encoder's work, so no
+    // Cap the output too, so its length never stops an A-label emitted here
+    // from decoding again (PUNY-rsnffxky, as finalize_label does for
+    // host_normalize() in PUNY-pcjmitrh). The input cap already bounds the encoder's work, so no
     // pre-encode bound is needed. Only an emitted A-label is capped: strict
-    // decode and validation also encode a non-ASCII label, as a check, and
-    // must accept that U-label as before.
-    if (transform == DomainTransform::encode &&
-        encoded_size > kMaxLabelLength) {
-        throw_error(ErrorCode::label_length_limit);
+    // decode and check also encode a non-ASCII label, as a check, and must
+    // accept that U-label as before.
+    if (purpose == Purpose::encode && encoded.size() > kMaxLabelLength) {
+        throw PunycoderError(ErrorCode::label_length_limit);
     }
-    if (transform == DomainTransform::encode) {
-        label->transformed = std::move(encoded);
-    }
-    return encoded_size;
+    out += purpose == Purpose::decode ? label : encoded;
 }
-
-}  // namespace
 
 bool looks_like_url_input(const std::string& input) {
     // The hierarchical markers below subsume the two forms that used to be
@@ -186,13 +164,13 @@ bool looks_like_url_input(const std::string& input) {
 
     size_t colon_pos = input.find(':');
     if (colon_pos != std::string::npos && colon_pos > 0 &&
-        std::isalpha(static_cast<unsigned char>(input[0])) != 0) {
+        is_ascii_letter(static_cast<unsigned char>(input[0]))) {
         bool scheme_like = std::all_of(
             input.begin() + 1,
             input.begin() + colon_pos,
             [](char c) {
-                unsigned char uc = static_cast<unsigned char>(c);
-                return std::isalnum(uc) != 0 || c == '+' || c == '-' || c == '.';
+                return is_valid_ascii_domain_char(static_cast<unsigned char>(c)) ||
+                       c == '+' || c == '.';
             }
         );
         if (scheme_like) {
@@ -203,27 +181,22 @@ bool looks_like_url_input(const std::string& input) {
     return false;
 }
 
-ParsedDomain validate_and_parse_domain(
+// The one path for a name: checks it, puts each label through append_label()
+// and keeps the dots, the root dot included.
+template <Purpose purpose>
+std::string read_domain(
     const std::string& domain,
     const LabelBackend& backend,
-    bool strict,
-    bool verify_dns_length,
-    DomainTransform transform
+    bool strict
 ) {
-    if (domain.empty()) {
-        throw_error(ErrorCode::domain_empty);
+    if (looks_like_url_input(domain)) {
+        throw PunycoderError(ErrorCode::looks_like_url);
     }
 
-    ParsedDomain result;
-    result.has_trailing_dot = !domain.empty() && domain.back() == '.';
-
-    std::string core = domain;
-    if (result.has_trailing_dot) {
-        core.pop_back();
-    }
-
-    if (core.empty()) {
-        throw_error(ErrorCode::domain_empty);
+    const bool has_root_dot = !domain.empty() && domain.back() == '.';
+    const size_t end = domain.size() - (has_root_dot ? 1 : 0);
+    if (end == 0) {
+        throw PunycoderError(ErrorCode::domain_empty);
     }
 
     // The name's length counts its encoded form (#15), which has at least one
@@ -231,27 +204,55 @@ ParsedDomain validate_and_parse_domain(
     // So more than 253 code points are too many whatever they encode to, and
     // such a name is refused before any label is read. For an all-ASCII name
     // this is the whole check.
-    const bool verify_name_length = strict && verify_dns_length;
-    if (verify_name_length && count_codepoints(core) > kMaxDnsNameOctets) {
-        throw_error(ErrorCode::domain_too_long);
+    const bool dns_limits = strict && purpose == Purpose::check;
+    if (dns_limits && count_codepoints(domain, end) > kMaxDnsNameOctets) {
+        throw PunycoderError(ErrorCode::domain_too_long);
     }
 
-    std::vector<std::string> raw_labels = split_on_dot(core);
-    result.labels.reserve(raw_labels.size());
-    size_t encoded_size = raw_labels.size() - 1;  // the separating dots
-    for (const std::string& raw_label : raw_labels) {
-        LabelInfo label = classify_label(raw_label, strict, verify_dns_length);
-        encoded_size += plan_label_transform(
-            &label, backend, strict, verify_dns_length, transform
-        );
-        result.labels.push_back(std::move(label));
+    std::string out;
+    out.reserve(domain.size() + 8);
+    std::string label;
+    size_t start = 0;
+    while (start <= end) {
+        const size_t dot = std::min(domain.find('.', start), end);
+        label.assign(domain, start, dot - start);
+        append_label<purpose>(label, backend, strict, out);
+        if (dot < domain.size()) {
+            out.push_back('.');
+        }
+        start = dot + 1;
     }
 
-    if (verify_name_length && encoded_size > kMaxDnsNameOctets) {
-        throw_error(ErrorCode::domain_too_long);
+    if (dns_limits && out.size() - (has_root_dot ? 1 : 0) > kMaxDnsNameOctets) {
+        throw PunycoderError(ErrorCode::domain_too_long);
     }
+    return out;
+}
 
-    return result;
+}  // namespace
+
+std::string encode_domain(
+    const std::string& domain,
+    const LabelBackend& backend,
+    bool strict
+) {
+    return read_domain<Purpose::encode>(domain, backend, strict);
+}
+
+std::string decode_domain(
+    const std::string& domain,
+    const LabelBackend& backend,
+    bool strict
+) {
+    return read_domain<Purpose::decode>(domain, backend, strict);
+}
+
+void check_domain(
+    const std::string& domain,
+    const LabelBackend& backend,
+    bool strict
+) {
+    read_domain<Purpose::check>(domain, backend, strict);
 }
 
 }  // namespace punycoder

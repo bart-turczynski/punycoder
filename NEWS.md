@@ -8,6 +8,10 @@
 
 * The profile token is now `uts46-nontransitional-std3-v5` because `host_normalize(verify_dns_length = FALSE)` now returns `NA` for a label whose A-label would exceed 1024 octets, so every result normalizes again (`PUNY-pcjmitrh`).
 
+* The profile token is now `uts46-nontransitional-std3-v6` because `host_normalize(check_hyphens = FALSE)` now returns `NA` for a label whose decoded form begins with `xn--`, per UTS #46 §4.1 criterion 4 (#16).
+
+* `validate_domain()` reports URL-shaped input as `looks_like_url`: with `strict = FALSE` it was valid, with `strict = TRUE` it had another code, mostly `ascii_domain_characters` (#19).
+
 * punycoder now requires R >= 4.1.0, up from 3.5.0 (`SEOR-wxelnnmt`).
 
 * The option `punycoder.encoding` is gone; the package set it but never read it (#12).
@@ -21,6 +25,8 @@
 ## Bug fixes
 
 * `validate_domain(strict = TRUE)` counts the DNS limits, 63 octets per label and 253 per name, on the full `xn--` form, prefix included (RFC 1035 §2.3.4, #15).
+
+* `puny_encode()` and `puny_decode()` recognize URL-shaped input alike in every locale; on macOS, whether `ú.com:80` was refused depended on it (#19).
 
 * `validate_domain()` and `puny_decode()` report `punycode_overflow` for a malformed `xn--` label whose Punycode value passes 2^31 - 1, as `punycode.js` does, instead of a truncation or range error (`PUNY-usyzlrmo`).
 

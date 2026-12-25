@@ -37,7 +37,8 @@ struct HostNormalizeResult {
 // exactly as the flags are. It is dispatched on once, at host_normalize_one()
 // entry; nothing downstream of that is aware of it.
 struct NormalizeOptions {
-    bool check_hyphens = true;      // V2/V3: "--" in 3rd/4th, leading/trailing
+    bool check_hyphens = true;      // V2/V3: "--" in 3rd/4th, leading/trailing;
+                                    // off, V4: no decoded label begins "xn--"
     bool use_std3 = true;           // UseSTD3ASCIIRules: ASCII restricted to LDH
     bool verify_dns_length = true;  // label 1-63 octets (none empty), host <= 253
     // Not a UTS #46 flag: the opt-in uncapped profile (PUNY-usyzlrmo). false
@@ -60,7 +61,7 @@ struct NormalizeOptions {
 // catching internal PunycoderError exceptions, so embedders must compile this
 // code with C++ exception handling enabled. The input is a well-formed
 // (possibly empty) UTF-8 std::string. With the default `opts` (all flags true)
-// this is the strict uts46-nontransitional-std3-v5 profile.
+// this is the strict uts46-nontransitional-std3-v6 profile.
 HostNormalizeResult host_normalize_one(const std::string& input,
                                        const NormalizeOptions& opts);
 

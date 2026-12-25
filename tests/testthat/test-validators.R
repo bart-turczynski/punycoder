@@ -451,6 +451,44 @@ test_that("a name with more than one fault reports a stable code", {
   expect_identical(code(strrep("é", 130)), "encoded_label_too_long")
 })
 
+test_that("strict checks name the rule a label breaks", {
+  # Planted bugs that no other test caught (#17).
+  code <- function(x) validate_domain(x, strict = TRUE)$error_codes[[1]]
+  expect_identical(code("ab-.com"), "domain_label_hyphen")
+  expect_identical(code("www.ab-"), "domain_label_hyphen")
+  expect_error(puny_encode("ab-.com", strict = TRUE), "end with hyphen")
+  # The hyphen rule is checked before the characters.
+  expect_identical(code("-a_b.com"), "domain_label_hyphen")
+  # An ASCII label is too long as it stands, not in its encoded form.
+  expect_identical(code(strrep("a", 64)), "domain_label_too_long")
+})
+
+test_that("validate_domain() reports a URL in both modes (#19)", {
+  urls <- c(
+    "https://example.com/", "user@example.com", "example.com:80",
+    "//example.com", "example.com?q", "example.com#top", "mailto:example.com"
+  )
+  for (strict in c(TRUE, FALSE)) {
+    r <- validate_domain(urls, strict = strict)
+    expect_false(any(r$valid), info = strict)
+    expect_identical(
+      r$error_codes, rep(list("looks_like_url"), length(urls)), info = strict
+    )
+    expect_match(unlist(r$errors), "looks like a URL.*rurl::get_host")
+    # Checked before every other rule, as in puny_encode().
+    r <- validate_domain(c("a..b/", "-a_b.com/", strrep("a/", 200)), strict)
+    expect_identical(unlist(r$error_codes), rep("looks_like_url", 3))
+    # Other characters, and a colon after no scheme, are what they were:
+    # invalid only when strict.
+    r <- validate_domain(c("a_b.com", "a b.com", "1.2.3.4:80"), strict)
+    expect_identical(r$valid, rep(!strict, 3), info = strict)
+  }
+  expect_identical(
+    validate_domain("a_b.com", strict = TRUE)$error_codes[[1]],
+    "ascii_domain_characters"
+  )
+})
+
 test_that("strict = FALSE does not check DNS lengths", {
   long <- c(
     paste0("é", strrep("a", 60), ".com"),

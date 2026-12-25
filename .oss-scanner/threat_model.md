@@ -42,8 +42,8 @@ Most important (native code parsing untrusted bytes):
   re-encode check, CheckBidi, CheckJoiners, DNS length.
 - `src/punycoder_nfc.cpp`: NFC (decomposition, canonical ordering,
   composition, quick check).
-- `src/punycoder_domain.cpp`, `src/punycoder_service.cpp`: label split,
-  per-label length cap, strict canonical A-label check, `looks_like_url_input`.
+- `src/punycoder_domain.cpp`: label split, per-label length cap, strict
+  canonical A-label check, `looks_like_url_input`.
 - `src/punycoder_backend.cpp`: the libidn2 adapter (buffer sizing and retry
   around `idn2_punycode_encode/decode`) and fallback selection.
 - `src/exports.cpp`: the Rcpp boundary, NA and error handling.

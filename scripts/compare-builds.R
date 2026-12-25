@@ -1,0 +1,420 @@
+#!/usr/bin/env Rscript
+# compare-builds: does a change to the native code change any answer (#17)?
+#
+#   Rscript scripts/compare-builds.R push
+#     The pre-push hook, for a push that changes src/, configure or code in R/.
+#     Builds the merge base with origin/main and the pushed commit, asks both
+#     the same questions and compares the answers. Push one branch at a time:
+#     of several, pre-commit hands over only the first.
+#   Rscript scripts/compare-builds.R capture <library> <inputs.rds> <out.rds>
+#     The answers of one installed build. Writes the inputs when they do not
+#     exist yet, so run the build before the change first.
+#   Rscript scripts/compare-builds.R diff <old.rds> <new.rds> [<list.tsv>]
+#     The differences between two captures.
+#
+# A difference is exit status 1 and says "this changed", not "this is wrong".
+# When it is intended, say so in the commit that makes it, with the trailer the
+# script prints:
+#
+#   Changed-answers: <how many> <digest of the list>
+#
+# The digest covers every difference since the merge base, so one more
+# difference, or another answer, is refused again. Put it in the branch's last
+# commit, and take it on the machine that pushes: the answers of the libidn2
+# backend depend on the libidn2 there. A fault that both builds share shows no
+# difference: the test suite is the check on right and wrong.
+#
+# Not covered: a C locale, latin1 and unmarked input, speed, and a function's
+# behavior on bad arguments.
+
+run <- function(command, args, ...) {
+  status <- system2(command, args, ...)
+  if (!identical(as.integer(status), 0L)) {
+    stop("failed: ", command, " ", paste(args, collapse = " "), call. = FALSE)
+  }
+}
+
+script_path <- function() {
+  file <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  file <- sub("^--file=", "", file[[1L]])
+  # Rscript writes a space in the path like this.
+  normalizePath(gsub("~+~", " ", file, fixed = TRUE))
+}
+
+# --- Inputs ------------------------------------------------------------------
+
+# One script, or a mix that some rule is about, per pool.
+pools <- list(
+  latin = 97:122, ldh = c(97:122, 48:57, 45), accents = 0xC0:0x17F,
+  greek = 0x391:0x3C9, cyrillic = 0x410:0x44F, hebrew = 0x5D0:0x5EA,
+  arabic = 0x621:0x64A, arabic_digits = c(0x660:0x669, 0x628:0x63A),
+  joiners = c(0x915:0x939, 0x94D, 0x200C, 0x200D, 0x93E),
+  joining = c(0x200C, 0x200C, 0x10ACD, 0x626:0x62A),
+  jamo = 0x1100:0x11FF, hangul = 0xAC00:0xAC80, han = 0x4E00:0x4F00,
+  marks = c(101, 97, 0x300:0x330), bidi = c(0x5D0:0x5D5, 48:50, 45, 46),
+  mapped = c(65:90, 0xDF, 0x3C2), dots = c(95, 43, 32, 33, 37, 0x3002, 0xFF0E),
+  emoji = 0x1F600:0x1F640
+)
+
+random_label <- function() {
+  # Short labels, and labels around the 63-octet limit.
+  size <- sample(c(1:12, 57:66), 1L, prob = c(rep(6, 12), rep(1, 10)))
+  pool <- pools[[sample(length(pools), 1L)]]
+  if (runif(1) < 0.35) pool <- c(pool, pools[[sample(length(pools), 1L)]])
+  intToUtf8(sample(pool, size, TRUE))
+}
+
+random_host <- function(i) {
+  size <- sample(c(1L, 2L, 3L, 6L), 1L, prob = c(3, 5, 3, 1))
+  labels <- vapply(seq_len(size), function(j) random_label(), "")
+  paste0(paste(labels, collapse = "."), if (runif(1) < 0.08) ".")
+}
+
+# One character of each name replaced, past the "xn--" prefix.
+damage <- function(x) {
+  at <- pmax(5, floor(runif(length(x)) * nchar(x)))
+  substr(x, at, at) <- sample(c(letters, 0:9, "-", "A", "_"), length(x), TRUE)
+  x
+}
+
+# Needs punycoder attached, for the encoded names and the corpus files.
+make_inputs <- function() {
+  set.seed(20261225)
+  helper <- file.path(dirname(script_path()), "..", "tests", "testthat")
+  corpus <- new.env()
+  sys.source(file.path(helper, "helper-idna.R"), corpus)
+  corpus <- unlist(lapply(unicode_versions(), corpus$idna_v2_corpus))
+
+  hosts <- vapply(seq_len(30000L), random_host, "")
+  encoded <- vapply(seq_len(10000L), function(i) random_label(), "")
+  encoded <- puny_encode(paste0(encoded, ".com"), strict = FALSE)
+  encoded <- unique(encoded[!is.na(encoded) & startsWith(encoded, "xn--")])
+  sizes <- c(60:70, 250:256, 1018:1026, 16380:16386)
+  long <- unlist(lapply(sizes, function(n) {
+    c(strrep("a", n), paste0("\u00e9", strrep("a", n)), strrep("\u4e00", n),
+      paste0("xn--", strrep("a", n)), strrep("a.", n %/% 2L),
+      strrep("\u00e9.", n %/% 12L))
+  }))
+  urls <- paste0(sample(hosts, 300L),
+                 sample(c("/", "?a", "#b", ":80", "@x"), 300L, TRUE))
+  ill_formed <- c("\xc3.example", "a\xff.example", "\xc0\xaf.example",
+                  "\xed\xa0\x80.example", "xn--\xe4\xb8.example")
+  Encoding(ill_formed) <- "UTF-8"
+  names <- c(
+    corpus, hosts, encoded, damage(sample(encoded, 6000L, TRUE)),
+    chartr("abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+           sample(encoded, 2000L, TRUE)),
+    long, urls,
+    paste0(c("http://", "//", "mailto:"), "a.example"), "", ".", "..", NA,
+    ill_formed
+  )
+  c(list(names = unique(enc2utf8(names))), point_names())
+}
+
+# Names that show every property host_normalize() reads of a code point.
+# Between "a" and "b" a point shows its mapping and status; every point of a
+# plane in use is asked that. The other places show the rest: whether it is a
+# combining mark or a virama, its decomposition and combining class, its
+# Bidi_Class as far as a rule tells classes apart, and its joining type. They
+# leave out the large blocks of ideographs and Hangul syllables, whose points
+# all have the same properties.
+# "b" before the acute accent, not "a": the two don't compose, so a changed
+# combining class shows as another order.
+point_names <- function() {
+  points <- c(1:0xD7FF, 0xE000:0x3347F, 0xE0000:0xE01EF)
+  alike <- c(0x3400:0x9FFF, 0xAC00:0xD7A3, 0x17000:0x18CFF, 0x20000:0x3347F)
+  places <- c(
+    "_b.example", "a_\u200D.example",
+    "_\u0301\u0327b.example", "b\u0301_b.example",
+    "\u05D0_\u05D0.example", "\u05D0_.example", "\u05D01_\u05D0.example",
+    "a_b.\u05D0", "a_.\u05D0", "a-_.\u05D0",
+    "_\u200C\u0628.example", "\u0628_\u200C\u0628.example",
+    "\u0628\u200C_.example"
+  )
+  put <- function(place, points) {
+    around <- strsplit(place, "_", fixed = TRUE)[[1L]]
+    paste0(around[[1L]], intToUtf8(points, multiple = TRUE), around[[2L]])
+  }
+  list(points = put("a_b.example", points),
+       places = unlist(lapply(places, put, setdiff(points, alike))))
+}
+
+# --- Answers -----------------------------------------------------------------
+
+# Answers to one set of questions: a list of tables, one answer per question.
+answered <- function(asked, answers) {
+  list(asked = as.character(asked), answers = lapply(answers, as.character))
+}
+
+flags <- expand.grid(h = c(TRUE, FALSE), s = c(TRUE, FALSE), d = c(TRUE, FALSE))
+
+# host_normalize() at every version, under the given rows of `flags`.
+normalize_answers <- function(x, settings) {
+  out <- list()
+  for (version in unicode_versions()) {
+    for (i in settings) {
+      f <- flags[i, ]
+      key <- sprintf("host_normalize %s hyphens=%s std3=%s dns=%s", version,
+                     f$h, f$s, f$d)
+      out[[key]] <- host_normalize(x, f$h, f$s, f$d, version)
+    }
+  }
+  out
+}
+
+uncapped_answers <- function(x) {
+  versions <- unicode_versions()
+  names(versions) <- paste("host_normalize", versions, "uncapped")
+  lapply(versions, function(version) {
+    host_normalize(x, FALSE, FALSE, FALSE, version, cap_label_length = FALSE)
+  })
+}
+
+validate_answers <- function(x) {
+  out <- list()
+  for (strict in c(TRUE, FALSE)) {
+    v <- validate_domain(x, strict = strict)
+    text <- function(l) vapply(l, paste, "", collapse = ";")
+    out[[paste0("validate_domain strict=", strict)]] <- paste(
+      v$valid, text(v$error_codes), text(v$errors), sep = " | "
+    )
+  }
+  out
+}
+
+codec_answers <- function(x) {
+  decoded <- suppressWarnings(puny_decode(x, strict = FALSE))
+  list(
+    `puny_encode strict=FALSE` = suppressWarnings(
+      puny_encode(x, strict = FALSE)
+    ),
+    `puny_decode strict=FALSE` = decoded,
+    `puny_decode encoding` = Encoding(decoded),
+    `is_punycode` = is_punycode(x),
+    `is_idn` = is_idn(x)
+  )
+}
+
+# Strict mode stops at the first bad name, so each name goes in alone.
+strict_answers <- function(x) {
+  alone <- function(f) {
+    suppressWarnings(vapply(x, function(name) {
+      tryCatch(f(name, strict = TRUE), error = conditionMessage)
+    }, "", USE.NAMES = FALSE))
+  }
+  list(`puny_encode strict=TRUE` = alone(puny_encode),
+       `puny_decode strict=TRUE` = alone(puny_decode))
+}
+
+# Each Punycode backend on its own: puny_encode() and puny_decode() show only
+# the one this machine prefers, and Windows builds have the other. The error
+# text is part of the answer.
+backend_answer <- function(r, backend) {
+  error <- r[[paste0(backend, "_error")]]
+  # Before #18 the error stood in the answer's place, marked like this.
+  if (is.null(error)) return(r[[backend]])
+  ifelse(is.na(error), r[[backend]], paste("__ERROR__:", error))
+}
+
+backend_answers <- function(x) {
+  out <- list()
+  for (mode in c("encode_domain", "decode_domain")) {
+    for (strict in c(TRUE, FALSE)) {
+      r <- punycoder:::.compare_backends(x, mode, strict)
+      for (backend in c("fallback", if (r$available) "libidn2")) {
+        key <- sprintf("%s %s strict=%s", backend, mode, strict)
+        out[[key]] <- backend_answer(r, backend)
+      }
+    }
+  }
+  out
+}
+
+all_answers <- function(input) {
+  x <- input$names
+  # One at a time is slow, so a sample.
+  some <- x[seq(1L, length(x), length.out = 4000L)]
+  # The URL check has not always been behind the backends' hook.
+  no_url <- x[!grepl("[/?#@:]", x, useBytes = TRUE)]
+  profile <- normalization_profile_info()
+  names(profile) <- paste0("normalization_profile_info()$", names(profile))
+  list(
+    answered(x, c(list(host_normalize = host_normalize(x)),
+                  normalize_answers(x, seq_len(nrow(flags))),
+                  uncapped_answers(x), validate_answers(x), codec_answers(x))),
+    # At the strictest and the loosest setting; the settings change no rule
+    # that the other places are there for.
+    answered(input$points, normalize_answers(input$points, c(1L, nrow(flags)))),
+    answered(input$places, normalize_answers(input$places, 1L)),
+    answered(some, strict_answers(some)),
+    answered(no_url, backend_answers(no_url)),
+    # A table per column, so that a new column is no difference in the others.
+    answered("", as.list(profile))
+  )
+}
+
+count <- function(sets) {
+  format(sum(lengths(lapply(sets, function(set) unlist(set$answers)))),
+         big.mark = ",")
+}
+
+capture <- function(library, inputs, out) {
+  .libPaths(c(library, .libPaths()))
+  library("punycoder", lib.loc = library, character.only = TRUE)
+  if (!file.exists(inputs)) saveRDS(make_inputs(), inputs, compress = FALSE)
+  input <- readRDS(inputs)
+  sets <- all_answers(input)
+  saveRDS(sets, out, compress = FALSE)
+  cat(length(input$names), "names and",
+      length(input$points) + length(input$places),
+      "for single code points,", count(sets), "answers\n")
+}
+
+# --- Differences -------------------------------------------------------------
+
+# NULL when the two answers to a table are the same.
+table_differences <- function(table, asked, old, new) {
+  if (is.null(new)) {
+    return(data.frame(table = table, asked = NA, old = "present",
+                      new = "missing"))
+  }
+  if (length(old) != length(asked) || length(new) != length(asked)) {
+    stop(table, ": not one answer per question", call. = FALSE)
+  }
+  same <- ifelse(is.na(old) | is.na(new), is.na(old) & is.na(new), old == new)
+  if (all(same)) return(NULL)
+  quoted <- function(x) encodeString(x[!same], quote = "\"")
+  data.frame(table = table, asked = quoted(asked), old = quoted(old),
+             new = quoted(new))
+}
+
+set_differences <- function(old, new) {
+  if (!identical(old$asked, new$asked)) {
+    stop("the two captures were asked about different names", call. = FALSE)
+  }
+  extra <- setdiff(names(new$answers), names(old$answers))
+  if (length(extra)) {
+    cat("only the new build answers:", toString(extra), "\n")
+  }
+  do.call(rbind, lapply(names(old$answers), function(table) {
+    table_differences(table, old$asked, old$answers[[table]],
+                      new$answers[[table]])
+  }))
+}
+
+write_list <- function(found, file) {
+  lines <- enc2utf8(do.call(paste, c(unname(found), sep = "\t")))
+  writeLines(lines, file, useBytes = TRUE)
+  paste(nrow(found), substr(tools::md5sum(file), 1L, 12L))
+}
+
+# "" without a difference, else the value of the Changed-answers trailer.
+report <- function(old, new, file) {
+  old <- readRDS(old)
+  found <- do.call(rbind, Map(set_differences, old, readRDS(new)))
+  if (is.null(found)) {
+    cat("no differences in", count(old), "answers\n")
+    return("")
+  }
+  value <- write_list(found, file)
+  for (table in unique(found$table)) {
+    rows <- found[found$table == table, ]
+    cat("DIFFERS:", table, nrow(rows), "\n")
+    rows <- utils::head(rows, 3L)
+    cat(sprintf("    %s: %s -> %s\n", rows$asked, rows$old, rows$new),
+        sep = "")
+  }
+  cat(nrow(found), "differences; all of them in", file, "\n")
+  value
+}
+
+# --- The pre-push hook -------------------------------------------------------
+
+git <- function(...) {
+  out <- system2("git", c(...), stdout = TRUE)
+  if (!is.null(attr(out, "status"))) stop("git failed", call. = FALSE)
+  out
+}
+
+build <- function(commit, dir) {
+  tree <- file.path(dir, "tree")
+  lib <- file.path(dir, "lib")
+  dir.create(tree, recursive = TRUE)
+  dir.create(lib)
+  tar <- file.path(dir, "tree.tar")
+  run("git", c("archive", "-o", shQuote(tar), commit))
+  utils::untar(tar, exdir = tree)
+  log <- file.path(dir, "install.log")
+  tryCatch(
+    run(file.path(R.home("bin"), "R"),
+        c("CMD", "INSTALL", "--no-docs", "--no-test-load", "--no-byte-compile",
+          "-l", shQuote(lib), shQuote(tree)),
+        stdout = log, stderr = log, env = "MAKEFLAGS=-j4"),
+    error = function(e) {
+      writeLines(utils::tail(readLines(log), 30L))
+      stop(e)
+    }
+  )
+  lib
+}
+
+# In R/ a change to comments alone, such as roxygen's, does not count.
+same_code <- function(base, head) {
+  changed <- function(paths, ...) {
+    files <- git("diff", "--name-only", ..., base, head, "--", shQuote(paths))
+    length(files) > 0L
+  }
+  !changed(c(":/src", ":/configure")) &&
+    !changed(":/R", "-G", shQuote("^ *[^ #]"))
+}
+
+push <- function() {
+  script <- script_path()
+  setwd(git("rev-parse", "--show-toplevel"))
+  unlink("tmp/compare-builds.tsv")
+  head <- Sys.getenv("PRE_COMMIT_TO_REF", "HEAD")
+  base <- git("merge-base", "origin/main", head)
+  if (same_code(base, head)) {
+    cat("the same code as the merge base\n")
+    return(0L)
+  }
+  work <- tempfile("compare-builds-")
+  dir.create(work)
+  on.exit(unlink(work, recursive = TRUE))
+  file <- function(name) file.path(work, name)
+  for (side in c("old", "new")) {
+    lib <- build(if (side == "old") base else head, file(side))
+    run(file.path(R.home("bin"), "Rscript"),
+        shQuote(c(script, "capture", lib, file("inputs.rds"),
+                  file(paste0(side, ".rds")))))
+  }
+  dir.create("tmp", showWarnings = FALSE)
+  value <- report(file("old.rds"), file("new.rds"), "tmp/compare-builds.tsv")
+  if (!nzchar(value)) return(0L)
+  trailers <- "--format=%(trailers:key=Changed-answers,valueonly)"
+  listed <- git("log", shQuote(trailers), paste0(base, "..", head))
+  if (value %in% trimws(listed)) {
+    cat("listed as intended in a commit message\n")
+    return(0L)
+  }
+  cat("Not listed as intended. If they are, add this trailer to a commit:\n",
+      "Changed-answers: ", value, "\n", sep = "")
+  1L
+}
+
+main <- function(args) {
+  mode <- if (length(args)) args[[1L]] else ""
+  if (mode == "push" && length(args) == 1L) return(push())
+  if (mode == "capture" && length(args) == 4L) {
+    capture(args[[2L]], args[[3L]], args[[4L]])
+    return(0L)
+  }
+  if (mode == "diff" && length(args) %in% 3:4) {
+    file <- if (length(args) == 4L) args[[4L]] else tempfile(fileext = ".tsv")
+    return(as.integer(nzchar(report(args[[2L]], args[[3L]], file))))
+  }
+  stop("usage: compare-builds.R push | capture <library> <inputs> <out> | ",
+       "diff <old> <new> [<list>]", call. = FALSE)
+}
+
+quit(status = main(commandArgs(TRUE)))

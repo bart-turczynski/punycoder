@@ -28,7 +28,8 @@ test_that("puny_* reject URL-shaped input across every guard branch", {
     "a?b",             # query delimiter
     "a#b",             # fragment delimiter
     "a@b",             # userinfo delimiter
-    "tel:123"          # scheme-like prefix
+    "tel:123",         # scheme-like prefix
+    "h323:a"           # a scheme with digits in it
   )
   for (u in url_shaped) {
     expect_error(puny_encode(u, strict = TRUE), "looks like a URL")
@@ -38,6 +39,15 @@ test_that("puny_* reject URL-shaped input across every guard branch", {
   # A bare label is not URL-shaped and encodes normally (the guard's FALSE arm).
   expect_identical(puny_encode("example", strict = TRUE), "example")
   expect_identical(puny_encode("münchen", strict = TRUE), "xn--mnchen-3ya")
+})
+
+test_that("the URL check takes only ASCII letters for a scheme", {
+  # A macOS UTF-8 locale calls the bytes of these letters alphabetic, so the
+  # answer used to depend on the locale there (#19).
+  x <- c("ú.com:80", "ек.com:80", "κ.gr:80")
+  expect_identical(puny_decode(x, strict = FALSE), x)
+  expect_false(anyNA(puny_encode(x, strict = FALSE)))
+  expect_error(puny_encode(x[[1]], strict = TRUE), "letters, numbers")
 })
 
 test_that("non-strict decode of a non-ACE Unicode label passes through", {
@@ -70,6 +80,15 @@ test_that("fallback decode rejects an empty Bootstring payload (rxvwqsou)", {
   # decodes to nothing and is not a valid A-label. Echoing it back would hide a
   # failure from the caller, so non-strict returns NA and strict errors.
   expect_strict_contract(puny_decode, "xn---", "^Error decoding domain:")
+})
+
+test_that("the label cap is 1024 octets", {
+  at_cap <- strrep("a", 1024)
+  expect_identical(puny_encode(at_cap, strict = FALSE), at_cap)
+  expect_identical(puny_decode(at_cap, strict = FALSE), at_cap)
+  over <- strrep("a", 1025)
+  expect_identical(puny_encode(over, strict = FALSE), NA_character_)
+  expect_identical(puny_decode(over, strict = FALSE), NA_character_)
 })
 
 test_that("oversized labels are bounded in both strict and non-strict mode", {

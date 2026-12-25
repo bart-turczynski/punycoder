@@ -32,7 +32,7 @@
 #' `UseSTD3ASCIIRules`. IDNA2003 / Nameprep (RFC 3490/3491/3454) is not used.
 #'
 #' The default applies the full strict UTS #46 profile
-#' (`uts46-nontransitional-std3-v5`). The `check_hyphens`, `use_std3`, and
+#' (`uts46-nontransitional-std3-v6`). The `check_hyphens`, `use_std3`, and
 #' `verify_dns_length` arguments are UTS #46 processing flags that can each be
 #' relaxed independently; pass the *same* values to
 #' [normalization_profile_info()] to obtain the identity of the resulting
@@ -54,7 +54,9 @@
 #'   (missing, not invalid). Names are preserved.
 #' @param check_hyphens Logical scalar. When `TRUE` (the default) the UTS #46
 #'   `CheckHyphens` rule rejects `"--"` in the 3rd/4th positions and leading or
-#'   trailing hyphens. `FALSE` drops that check.
+#'   trailing hyphens. `FALSE` drops that check, but an `xn--` label that
+#'   decodes to one that again begins with `xn--` still gives `NA` (UTS #46
+#'   section 4.1, criterion 4).
 #' @param use_std3 Logical scalar. When `TRUE` (the default) `UseSTD3ASCIIRules`
 #'   restricts ASCII to letters, digits, and hyphen. `FALSE` admits other ASCII
 #'   (e.g. `"_"`) that the selected Unicode table set marks
@@ -149,7 +151,7 @@ unicode_versions <- function() {
                                          verify_dns_length, unicode_version,
                                          default_version,
                                          cap_label_length = TRUE) {
-  base <- "uts46-nontransitional-std3-v5"
+  base <- "uts46-nontransitional-std3-v6"
   deviations <- c(
     if (!check_hyphens) "no-check-hyphens",
     if (!use_std3) "no-std3",

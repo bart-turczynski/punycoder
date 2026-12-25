@@ -88,7 +88,7 @@ host_normalize(x, check_hyphens = TRUE, use_std3 = TRUE, verify_dns_length = TRU
   `NA_character_` (missing, not invalid).
 - `check_hyphens`, `use_std3`, `verify_dns_length`: logical scalars, the three
   UTS #46 processing flags exposed as knobs. Each defaults to `TRUE` (the full
-  `uts46-nontransitional-std3-v5` profile); each may be relaxed independently.
+  `uts46-nontransitional-std3-v6` profile); each may be relaxed independently.
   Behavior must **not** read the process-wide `punycoder.strict` option
   (PRD §4). `CheckBidi` and `CheckJoiners` always apply and are **not** knobs.
   These are UTS #46 parameters, not a browser mode: full WHATWG host policy
@@ -125,7 +125,7 @@ The profile is **UTS-46** with these parameters, fixed for the current revision:
 | `CheckJoiners` | `true` |
 | `VerifyDnsLength` | `true` (label 1–63 octets; total ≤ 253, excluding the root dot) |
 
-`normalization_profile = "uts46-nontransitional-std3-v5"`. The `-vN` suffix is a
+`normalization_profile = "uts46-nontransitional-std3-v6"`. The `-vN` suffix is a
 profile revision: any change to the parameters above, to the accept/reject or
 output of the algorithm in section 4, **or to the pinned Unicode version**,
 increments it.
@@ -153,7 +153,9 @@ through r-universe, so keys built with it exist, and this change takes a new
 token rather than a second meaning for `-v3`. `-v5` denotes `-v4` plus an
 encoded A-label capped at 1024 octets under `verify_dns_length = FALSE`
 (section 4, step 5; PUNY-pcjmitrh). `-v4` had shipped from `main` through
-r-universe on the same ground, so the cap takes a new token too.
+r-universe on the same ground, so the cap takes a new token too. `-v6` denotes
+`-v5` plus UTS #46 §4.1 criterion 4 under `check_hyphens = FALSE` (section 4,
+step 3d; #16), again a new token because `-v5` had shipped that way.
 
 The uncapped profile (`cap_label_length = FALSE`, ADR-019) does not increment
 `-vN`: no existing token's results change. It appends `+no-label-cap` to the
@@ -179,11 +181,13 @@ For each non-`NA` element of `x`:
       and verify it is valid and re-encodes to the identical A-label (RFC 5891
       §5.4 canonical form); a non-canonical A-label → `NA`. Validate every label
       against the profile (NFC form, `CheckHyphens`, `CheckBidi`,
-      `CheckJoiners`, STD3 for ASCII). An `xn--` label longer than 1024 octets
-      (16384 under `cap_label_length = FALSE`) is not decoded → `NA`. An empty
-      label passes this step and
-      encodes to itself; an `xn--` label with an empty payload does not (it is
-      a Processing error, `NA` under every flag).
+      `CheckJoiners`, STD3 for ASCII). With `check_hyphens = FALSE`, a label
+      whose decoded form begins with `xn--` → `NA` (UTS #46 §4.1, criterion
+      4); with the flag on, `CheckHyphens` refuses that label already. An
+      `xn--` label longer than 1024 octets (16384 under
+      `cap_label_length = FALSE`) is not decoded → `NA`. An empty label passes
+      this step and encodes to itself; an `xn--` label with an empty payload
+      does not (it is a Processing error, `NA` under every flag).
 4. **Encode** every non-ASCII label back to its `xn--` A-label via Punycode
    (RFC 3492). ASCII labels are emitted lowercased. Punycode arithmetic, here
    and in step 3d, overflows past 2^31 - 1, as in punycode.js, ICU and ada;
@@ -273,7 +277,7 @@ Returns a one-row base `data.frame` (stable column names and types):
 
 | Column | Type | Meaning |
 |---|---|---|
-| `profile` | character | `"uts46-nontransitional-std3-v5"` |
+| `profile` | character | `"uts46-nontransitional-std3-v6"` |
 | `unicode_version` | character | the data version this call used; the pinned default is `"17.0.0"` |
 | `idna` | character | `"uts46"` |
 | `transitional` | logical | `FALSE` |

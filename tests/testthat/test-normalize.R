@@ -218,6 +218,29 @@ test_that("CheckBidi accepts valid RTL labels and rejects rule violations", {
   expect_identical(host_normalize("\u0627a.com"), NA_character_)
 })
 
+test_that("each class the Bidi and joiner rules allow is accepted", {
+  # One valid name per class that no IdnaTestV2 row needs (RFC 5893 section 2,
+  # RFC 5892 appendix A.1). A rule that is too strict refuses it (#25).
+  accepted <- c(
+    "ZWNJ after Joining_Type L" = "\U10ACD\u200C\u0628",
+    "ZWNJ between Joining_Type D" = "\u0628\u200C\u0628",
+    "ES in an RTL label" = "\u05D0-\u05D1",
+    "ET in an RTL label" = "\u05D0\u0609\u05D1",
+    "CS in an RTL label" = "\u05D0\u060C\u05D1",
+    "EN in an LTR label" = "a1b.\u05D0",
+    "ES in an LTR label" = "a-b.\u05D0",
+    "ET in an LTR label" = "a\u20ACb.\u05D0",
+    "CS in an LTR label" = "a\u060Cb.\u05D0",
+    "ON in an LTR label" = "a\u00B7b.\u05D0",
+    "BN in an LTR label" = "\u0915\u094D\u200C\u0937.\u05D0",
+    "EN at the end of an LTR label" = "a1.\u05D0"
+  )
+  for (v in unicode_versions()) {
+    got <- host_normalize(accepted, unicode_version = v)
+    expect_identical(names(accepted)[is.na(got)], character(), info = v)
+  }
+})
+
 test_that("CheckJoiners rejects context-free ZWNJ/ZWJ", {
   # U+200C = ZWNJ, U+200D = ZWJ. With no Virama and no joining context both
   # are invalid.
@@ -229,6 +252,36 @@ test_that("CheckHyphens rejects leading, trailing, 3rd-4th hyphens", {
   expect_identical(host_normalize("-ab.com"), NA_character_)
   expect_identical(host_normalize("ab-.com"), NA_character_)
   expect_identical(host_normalize("ab--cd.com"), NA_character_)
+})
+
+test_that("a decoded label may not begin with xn-- when CheckHyphens is off", {
+  # UTS #46 section 4.1, criterion 4 (IdnaTestV2 status V4, #16). These decode
+  # to "xn--" + U+00E9, "xn--a-" + U+00E4 and "xn--_" + U+00E4. With
+  # CheckHyphens on, criterion 2 refuses them for the "--" in positions 3 and 4.
+  nested <- c("xn--xn---epa", "xn--xn--a--gua.pt", "a.XN--XN---EPA",
+              "xn--xn--_-kra")
+  # The controls differ from them in one thing each: "--" in positions 3 and 4
+  # without the prefix, the prefix elsewhere in the label, no second prefix.
+  fine <- c(host_normalize("yn--\u00e9", check_hyphens = FALSE),
+            host_normalize("axn--\u00e9", check_hyphens = FALSE),
+            "xn--bcher-kva")
+  expect_false(anyNA(fine))
+  for (std3 in c(TRUE, FALSE)) {
+    for (dns in c(TRUE, FALSE)) {
+      relaxed <- function(x, ...) {
+        host_normalize(x, check_hyphens = FALSE, use_std3 = std3,
+                       verify_dns_length = dns, ...)
+      }
+      label <- paste("use_std3", std3, "verify_dns_length", dns)
+      expect_identical(relaxed(nested), rep(NA_character_, 4), info = label)
+      expect_identical(relaxed(fine), fine, info = label)
+      if (!dns) {
+        expect_identical(relaxed(nested, cap_label_length = FALSE),
+                         rep(NA_character_, 4), info = label)
+      }
+    }
+  }
+  expect_identical(host_normalize(nested), rep(NA_character_, 4))
 })
 
 test_that("host_normalize rejects ill-formed UTF-8 input", {
@@ -687,7 +740,7 @@ test_that("normalization_profile_info reports the ratified profile identity", {
     "check_hyphens", "check_bidi", "check_joiners", "verify_dns_length",
     "label_length_cap", "backend"
   ))
-  expect_identical(info$profile, "uts46-nontransitional-std3-v5")
+  expect_identical(info$profile, "uts46-nontransitional-std3-v6")
   # Hardcoded on purpose: the pin is profile identity, so moving it must be a
   # deliberate edit here and in dev/normalization-contract.md, never something a
   # newly compiled-in table set can do on its own (ADR-016, ADR-017).
@@ -735,28 +788,28 @@ test_that("profile token is stable for defaults, distinct per flag set", {
   # default-relative, so leaving it at -v1 would have let one string denote two
   # different normalizations across that release.
   expect_identical(
-    normalization_profile_info()$profile, "uts46-nontransitional-std3-v5"
+    normalization_profile_info()$profile, "uts46-nontransitional-std3-v6"
   )
 
   # Any deviation appends a deterministic, fixed-order tag.
   expect_identical(
     normalization_profile_info(check_hyphens = FALSE)$profile,
-    "uts46-nontransitional-std3-v5+no-check-hyphens"
+    "uts46-nontransitional-std3-v6+no-check-hyphens"
   )
   expect_identical(
     normalization_profile_info(use_std3 = FALSE)$profile,
-    "uts46-nontransitional-std3-v5+no-std3"
+    "uts46-nontransitional-std3-v6+no-std3"
   )
   expect_identical(
     normalization_profile_info(verify_dns_length = FALSE)$profile,
-    "uts46-nontransitional-std3-v5+no-verify-dns-length"
+    "uts46-nontransitional-std3-v6+no-verify-dns-length"
   )
   expect_identical(
     normalization_profile_info(
       check_hyphens = FALSE, use_std3 = FALSE, verify_dns_length = FALSE
     )$profile,
     paste0(
-      "uts46-nontransitional-std3-v5",
+      "uts46-nontransitional-std3-v6",
       "+no-check-hyphens+no-std3+no-verify-dns-length"
     )
   )
@@ -764,7 +817,7 @@ test_that("profile token is stable for defaults, distinct per flag set", {
     normalization_profile_info(
       verify_dns_length = FALSE, cap_label_length = FALSE
     )$profile,
-    "uts46-nontransitional-std3-v5+no-verify-dns-length+no-label-cap"
+    "uts46-nontransitional-std3-v6+no-verify-dns-length+no-label-cap"
   )
 
   # Distinct flag sets never collide on the token.
@@ -873,7 +926,7 @@ test_that("code points at the derived table bounds keep their properties", {
     host_normalize("\u00e9.com")
   )
 
-  # V5 (label must not begin with a combining mark) still fires: U+0300 is the
+  # V6 (label must not begin with a combining mark) still fires: U+0300 is the
   # first entry of the combining-mark table (MARK_FIRST).
   expect_identical(host_normalize("\u0300abc.com"), NA_character_)
 })

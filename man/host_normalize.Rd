@@ -29,7 +29,9 @@ host_normalise(
 
 \item{check_hyphens}{Logical scalar. When \code{TRUE} (the default) the UTS #46
 \code{CheckHyphens} rule rejects \code{"--"} in the 3rd/4th positions and leading or
-trailing hyphens. \code{FALSE} drops that check.}
+trailing hyphens. \code{FALSE} drops that check, but an \verb{xn--} label that
+decodes to one that again begins with \verb{xn--} still gives \code{NA} (UTS #46
+section 4.1, criterion 4).}
 
 \item{use_std3}{Logical scalar. When \code{TRUE} (the default) \code{UseSTD3ASCIIRules}
 restricts ASCII to letters, digits, and hyphen. \code{FALSE} admits other ASCII
@@ -97,7 +99,7 @@ Bidi rule via \code{CheckBidi}, and STD 3 (RFC 952 + RFC 1123) host-name rules v
 \code{UseSTD3ASCIIRules}. IDNA2003 / Nameprep (RFC 3490/3491/3454) is not used.
 
 The default applies the full strict UTS #46 profile
-(\code{uts46-nontransitional-std3-v5}). The \code{check_hyphens}, \code{use_std3}, and
+(\code{uts46-nontransitional-std3-v6}). The \code{check_hyphens}, \code{use_std3}, and
 \code{verify_dns_length} arguments are UTS #46 processing flags that can each be
 relaxed independently; pass the \emph{same} values to
 \code{\link[=normalization_profile_info]{normalization_profile_info()}} to obtain the identity of the resulting
