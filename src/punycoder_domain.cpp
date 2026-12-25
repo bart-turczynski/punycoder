@@ -132,39 +132,20 @@ void append_label(
 }
 
 bool looks_like_url_input(const std::string& input) {
-    // The hierarchical markers below subsume the two forms that used to be
-    // tested first: "://" contains a '/', and a protocol-relative "//host"
-    // starts with one, so both are still rejected here -- by the '/' scan
-    // rather than by a scan of their own. Dropping those two redundant passes
-    // measured 1.55x faster on a bare-host corpus (the FALSE arm, which is the
-    // one that has to read the whole string).
+    // Characters that no host name holds and that end or precede one in a URL.
+    // "://" and a protocol-relative "//host" need no test of their own, since
+    // both hold a '/'. A ':' counts wherever it stands: while it had to follow
+    // what could be a scheme, "example.com:80" was refused and "1.2.3.4:80" was
+    // not (#32).
     //
-    // Scanning marker-by-marker looks wasteful next to a hand-rolled single
-    // pass, but is not: each find() lowers to a vectorized memchr, while a
+    // Scanning mark by mark looks wasteful next to a hand-rolled single pass,
+    // but is not: each find() lowers to a vectorized memchr, while a
     // byte-at-a-time loop measured 0.81x -- i.e. slower than what it replaced.
-    if (input.find('/') != std::string::npos ||
-        input.find('?') != std::string::npos ||
-        input.find('#') != std::string::npos ||
-        input.find('@') != std::string::npos) {
-        return true;
-    }
-
-    size_t colon_pos = input.find(':');
-    if (colon_pos != std::string::npos && colon_pos > 0 &&
-        is_ascii_letter(static_cast<unsigned char>(input[0]))) {
-        bool scheme_like = std::all_of(
-            input.begin() + 1,
-            input.begin() + colon_pos,
-            [](char c) {
-                return is_valid_ascii_domain_char(static_cast<unsigned char>(c)) ||
-                       c == '+' || c == '.';
-            }
-        );
-        if (scheme_like) {
+    for (const char mark : {'/', '?', '#', '@', ':'}) {
+        if (input.find(mark) != std::string::npos) {
             return true;
         }
     }
-
     return false;
 }
 

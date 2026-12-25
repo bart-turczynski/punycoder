@@ -26,7 +26,7 @@
 
 * `validate_domain(strict = TRUE)` counts the DNS limits, 63 octets per label and 253 per name, on the full `xn--` form, prefix included (RFC 1035 §2.3.4, #15).
 
-* `puny_encode()` and `puny_decode()` recognize URL-shaped input alike in every locale; on macOS, whether `ú.com:80` was refused depended on it (#19).
+* `puny_encode()`, `puny_decode()` and `validate_domain()` refuse any name with a `:` as a URL; under `strict = FALSE`, 1.3.0 accepted `1.2.3.4:80` and `bücher.example:80` (#32).
 
 * With libidn2 and `strict = FALSE`, `puny_encode()`, `puny_decode()` and `validate_domain()` refuse an `xn--` label for a surrogate; 1.3.0 decoded it to ill-formed UTF-8 (RFC 3629 §3, #27).
 

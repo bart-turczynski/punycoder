@@ -495,10 +495,9 @@ test_that("validate_domain() reports a URL in both modes (#19)", {
     # Checked before every other rule, as in puny_encode().
     r <- validate_domain(c("a..b/", "-a_b.com/", strrep("a/", 200)), strict)
     expect_identical(unlist(r$error_codes), rep("looks_like_url", 3))
-    # Other characters, and a colon after no scheme, are what they were:
-    # invalid only when strict.
-    r <- validate_domain(c("a_b.com", "a b.com", "1.2.3.4:80"), strict)
-    expect_identical(r$valid, rep(!strict, 3), info = strict)
+    # Other characters are what they were: invalid only when strict.
+    r <- validate_domain(c("a_b.com", "a b.com"), strict)
+    expect_identical(r$valid, rep(!strict, 2), info = strict)
   }
   expect_identical(
     validate_domain("a_b.com", strict = TRUE)$error_codes[[1]],

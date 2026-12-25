@@ -11,9 +11,9 @@
 #'
 #' With `strict = TRUE` every result decodes again. With `strict = FALSE` it
 #' does too, except where the input holds ASCII other than letters, digits,
-#' hyphens, underscores and dots. [puny_decode()] gives `NA` for an encoded
-#' label with, say, a space or a parenthesis, and for a result that a `:` makes
-#' look like a URL.
+#' hyphens, underscores and dots: [puny_decode()] gives `NA` for an encoded
+#' label with, say, a space or a parenthesis. Input that holds a `/`, `?`, `#`,
+#' `@` or `:` is refused, strict or not, because it looks like a URL.
 #'
 #' This is a **low-level ASCII-Compatible Encoding helper, not an IDNA
 #' normalization API.** It does *not* apply Unicode NFC, UTS #46 mapping,

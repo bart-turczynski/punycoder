@@ -32,9 +32,9 @@ or once encoded, is still rejected: 1024 is the longest label
 \details{
 With \code{strict = TRUE} every result decodes again. With \code{strict = FALSE} it
 does too, except where the input holds ASCII other than letters, digits,
-hyphens, underscores and dots. \code{\link[=puny_decode]{puny_decode()}} gives \code{NA} for an encoded
-label with, say, a space or a parenthesis, and for a result that a \code{:} makes
-look like a URL.
+hyphens, underscores and dots: \code{\link[=puny_decode]{puny_decode()}} gives \code{NA} for an encoded
+label with, say, a space or a parenthesis. Input that holds a \code{/}, \verb{?}, \verb{#},
+\code{@} or \code{:} is refused, strict or not, because it looks like a URL.
 
 This is a \strong{low-level ASCII-Compatible Encoding helper, not an IDNA
 normalization API.} It does \emph{not} apply Unicode NFC, UTS #46 mapping,
