@@ -126,6 +126,18 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// nfc_cpp
+Rcpp::CharacterVector nfc_cpp(Rcpp::CharacterVector x, std::string unicode_version);
+RcppExport SEXP _punycoder_nfc_cpp(SEXP xSEXP, SEXP unicode_versionSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< std::string >::type unicode_version(unicode_versionSEXP);
+    rcpp_result_gen = Rcpp::wrap(nfc_cpp(x, unicode_version));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_punycoder_puny_encode_cpp", (DL_FUNC) &_punycoder_puny_encode_cpp, 2},
@@ -138,6 +150,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_punycoder_normalization_label_length_limit_cpp", (DL_FUNC) &_punycoder_normalization_label_length_limit_cpp, 1},
     {"_punycoder_unicode_versions_cpp", (DL_FUNC) &_punycoder_unicode_versions_cpp, 0},
     {"_punycoder_encode_call_count_cpp", (DL_FUNC) &_punycoder_encode_call_count_cpp, 0},
+    {"_punycoder_nfc_cpp", (DL_FUNC) &_punycoder_nfc_cpp, 2},
     {NULL, NULL, 0}
 };
 

@@ -241,4 +241,18 @@ std::vector<uint32_t> nfc(const std::vector<uint32_t> &input) {
 PUNYCODER_UNICODE_VERSIONS(PUNYCODER_NFC_INSTANTIATE)
 #undef PUNYCODER_NFC_INSTANTIATE
 
+// No `default:`, as in host_normalize_one(): a version without a case is a
+// -Wswitch warning, not a silent fall-through.
+std::vector<uint32_t> nfc_at_version(const std::vector<uint32_t> &input,
+                                     UnicodeVersion v) {
+  switch (v) {
+#define PUNYCODER_NFC_CASE(name, str, facade) \
+  case UnicodeVersion::name:                  \
+    return nfc<facade>(input);
+    PUNYCODER_UNICODE_VERSIONS(PUNYCODER_NFC_CASE)
+#undef PUNYCODER_NFC_CASE
+  }
+  return input;  // # nocov (unreachable; satisfies -Wreturn-type)
+}
+
 }  // namespace punycoder

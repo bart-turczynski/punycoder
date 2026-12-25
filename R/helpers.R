@@ -242,3 +242,13 @@
 .encode_call_count <- function() {
   encode_call_count_cpp()
 }
+
+# Internal hook used by tests: Unicode NFC of each string under the tables of
+# one shipped version, without the mapping and validation host_normalize()
+# wraps around it (#13).
+# @keywords internal
+# @noRd
+.nfc <- function(x, unicode_version) {
+  .assert_character(x)
+  nfc_cpp(.as_utf8(x), unicode_version)
+}

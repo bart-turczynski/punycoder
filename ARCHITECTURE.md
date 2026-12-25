@@ -265,6 +265,7 @@ Grouped by concern; add tests to the matching file for any user-visible change:
 | `test-backends` | libidn2 vs fallback parity. |
 | `test-normalize` | `host_normalize` behavior + profile flags. |
 | `test-idna-conformance` | UTS #46 conformance vectors, once per shipped Unicode version (`inst/testdata/IdnaTestV2-<version>.txt`). |
+| `test-nfc` | NFC alone, against Unicode's NormalizationTest file, once per shipped Unicode version (`tests/testthat/fixtures/NormalizationTest-<version>.txt.xz`). |
 | `test-validators` | Predicate/validation helpers. |
 | `test-contracts` | NA / error policy (strict vs non-strict). |
 | `test-unicode`, `test-internals`, `test-lifecycle`, `test-performance` | Supporting coverage. |

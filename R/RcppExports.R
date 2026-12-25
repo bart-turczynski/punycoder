@@ -41,3 +41,7 @@ encode_call_count_cpp <- function() {
     .Call(`_punycoder_encode_call_count_cpp`)
 }
 
+nfc_cpp <- function(x, unicode_version) {
+    .Call(`_punycoder_nfc_cpp`, x, unicode_version)
+}
+

@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "punycoder_unicode_version.h"
+
 namespace punycoder {
 
 // Return the NFC (canonical decomposition followed by canonical composition,
@@ -24,6 +26,12 @@ namespace punycoder {
 // feature: nothing can instantiate this implicitly.
 template <class T>
 std::vector<uint32_t> nfc(const std::vector<uint32_t> &input);
+
+// Test-only: nfc() under the table set of a version chosen at run time, so the
+// suite can hold it to Unicode's own NormalizationTest file (#13). The pipeline
+// never comes this way: host_normalize_one() picks its table set once per host.
+std::vector<uint32_t> nfc_at_version(const std::vector<uint32_t> &input,
+                                     UnicodeVersion v);
 
 }  // namespace punycoder
 
