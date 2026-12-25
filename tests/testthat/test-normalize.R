@@ -218,6 +218,29 @@ test_that("CheckBidi accepts valid RTL labels and rejects rule violations", {
   expect_identical(host_normalize("\u0627a.com"), NA_character_)
 })
 
+test_that("each class the Bidi and joiner rules allow is accepted", {
+  # One valid name per class that no IdnaTestV2 row needs (RFC 5893 section 2,
+  # RFC 5892 appendix A.1). A rule that is too strict refuses it (#25).
+  accepted <- c(
+    "ZWNJ after Joining_Type L" = "\U10ACD\u200C\u0628",
+    "ZWNJ between Joining_Type D" = "\u0628\u200C\u0628",
+    "ES in an RTL label" = "\u05D0-\u05D1",
+    "ET in an RTL label" = "\u05D0\u0609\u05D1",
+    "CS in an RTL label" = "\u05D0\u060C\u05D1",
+    "EN in an LTR label" = "a1b.\u05D0",
+    "ES in an LTR label" = "a-b.\u05D0",
+    "ET in an LTR label" = "a\u20ACb.\u05D0",
+    "CS in an LTR label" = "a\u060Cb.\u05D0",
+    "ON in an LTR label" = "a\u00B7b.\u05D0",
+    "BN in an LTR label" = "\u0915\u094D\u200C\u0937.\u05D0",
+    "EN at the end of an LTR label" = "a1.\u05D0"
+  )
+  for (v in unicode_versions()) {
+    got <- host_normalize(accepted, unicode_version = v)
+    expect_identical(names(accepted)[is.na(got)], character(), info = v)
+  }
+})
+
 test_that("CheckJoiners rejects context-free ZWNJ/ZWJ", {
   # U+200C = ZWNJ, U+200D = ZWJ. With no Virama and no joining context both
   # are invalid.
