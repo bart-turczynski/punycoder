@@ -24,16 +24,16 @@ constexpr uint8_t kVirama = 9;        // canonical combining class of viramas.
 // The host limit of VerifyDnsLength (contract section 3/5); the label limit is
 // kMaxDnsLabelLength.
 //
-// It lets host_normalize_one() refuse a long host before any label is decoded or encoded
-// (PUNY-ttjakmgu), and refuses nothing that step 5 would accept: every output
-// label has at least as many octets as the U-label piece it came from has code
-// points. An ASCII label is copied, an A-label is emitted as its own input in
-// UTF-8, at least one octet per code point (has_ace_prefix checks only the
-// prefix, so "xn--" + U+00FC reaches it), and an encoded label has >= 4 + n
-// (write_alabel()). The pieces plus the separating dots are exactly the mapped,
-// NFC code points, so a host with more than 253 of those cannot join to 253
-// octets or fewer. The root dot is stripped before that count and is not part of
-// the total.
+// It lets host_normalize_one() refuse a long host before any label is decoded
+// or encoded (PUNY-ttjakmgu), and refuses nothing that step 5 would accept:
+// every output label has at least as many octets as the U-label piece it came
+// from has code points. An ASCII label is copied, an A-label is emitted as its
+// own input in UTF-8, at least one octet per code point (has_ace_prefix checks
+// only the prefix, so "xn--" + U+00FC reaches it), and an encoded label has >=
+// 4 + n (write_alabel()). The pieces plus the separating dots are exactly the
+// mapped, NFC code points, so a host with more than 253 of those cannot join to
+// 253 octets or fewer. The root dot is stripped before that count and is not
+// part of the total.
 constexpr std::size_t kMaxHostOctets = 253;
 
 // How this profile reads and writes A-labels. The codec is always the in-tree

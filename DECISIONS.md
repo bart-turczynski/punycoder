@@ -942,8 +942,8 @@ one. If anything is off, or a list passes 256 rows (2 KB), it stops and writes
 nothing. `Bidi_Class` is the one property with a list of changes because it is
 the only one that has needed it.
 
-**Consequences.** With 16.0.0 and 17.0.0 the built library went from 740 KB to
-494 KB (macOS, arm64). With 18.0.0 as the third version it is 511 KB: on Linux
+**Consequences.** With 16.0.0 and 17.0.0 the built library went from about 750 KB
+to 494 KB (macOS, arm64). With 18.0.0 as the third version it is 511 KB: on Linux
 475 KB, where three full sets take 1,000 KB. The default version is not slower.
 
 `Normalizer<T>`, `nfc<T>`, the table facades and the version macro are gone: the

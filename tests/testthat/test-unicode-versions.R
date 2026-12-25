@@ -281,31 +281,38 @@ test_that("three Balinese signs have the Bidi_Class of the version (#24)", {
 })
 
 test_that("each version accepts exactly its own code points", {
-  # Every code point of the planes in use, between "a" and "b", as text and in
-  # an xn-- label: how many a version accepts, and their sum. The numbers come
-  # from commit bae0203, which had a full set of tables for each version, with
-  # one for 18.0.0 made by its own generator. A range that is off by one at
-  # either end changes them.
+  # Every code point of the planes in use, as text and in an xn-- label: how
+  # many a version accepts, and their sum. First between "a" and "b", then
+  # between two alefs, because the Bidi rule refuses a right-to-left character
+  # beside a letter such as "a" in every version. The numbers come from commit
+  # bae0203, which had a full set of tables for each version, with one for
+  # 18.0.0 made by its own generator. A range that is off by one at either end
+  # changes them.
   accepted_by <- list(
-    "16.0.0" = c(151097, 15883383091, 146024, 15540557143),
-    "17.0.0" = c(155870, 16822612822, 150768, 16477268297),
-    "18.0.0" = c(168853, 19880463978, 163663, 19525662920)
+    "16.0.0" = c(151097, 15883383091, 146024, 15540557143,
+                 11428, 740353794, 10094, 646821936),
+    "17.0.0" = c(155870, 16822612822, 150768, 16477268297,
+                 11601, 754227364, 10267, 660695506),
+    "18.0.0" = c(168853, 19880463978, 163663, 19525662920,
+                 11734, 766608420, 10400, 673076562)
   )
   expect_named(accepted_by, unicode_versions())
 
   points <- as.numeric(c(0x80:0xD7FF, 0xE000:0x3FFFF))
-  mapped <- paste0("a", intToUtf8(points, multiple = TRUE), "b")
-  encoded <- puny_encode(mapped, strict = FALSE)
+  chars <- intToUtf8(points, multiple = TRUE)
+  alef <- intToUtf8(0x5D0)
+  hosts <- list(paste0("a", chars, "b"), paste0(alef, chars, alef))
+  hosts <- unlist(
+    lapply(hosts, function(x) list(x, puny_encode(x, strict = FALSE))),
+    recursive = FALSE
+  )
   accepted <- function(x, version) {
     ok <- !is.na(host_normalize(x, unicode_version = version))
     c(sum(ok), sum(points[ok]))
   }
   for (version in unicode_versions()) {
-    expect_identical(
-      c(accepted(mapped, version), accepted(encoded, version)),
-      accepted_by[[version]],
-      info = version
-    )
+    expect_identical(unlist(lapply(hosts, accepted, version)),
+                     accepted_by[[version]], info = version)
   }
 })
 

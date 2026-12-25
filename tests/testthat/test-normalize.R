@@ -849,20 +849,20 @@ test_that("normalization_profile_info validates its flag arguments", {
 })
 
 # --- Unicode table fast paths (PUNY-zgaqusnu) -------------------------------
-# The seven table accessors in src/unicode_tables.cpp answer ASCII
-# without a binary search: two tables that cover ASCII (UTS-46 mapping,
-# Bidi_Class) via a 128-entry direct index, the rest via a bounds test against
-# their own first/last listed code point. Every one of those constants and
-# arrays is DERIVED in data-raw/generate_unicode_tables.R from the UCD data the
-# search reads, so the fast and slow paths cannot disagree by construction.
+# The table accessors in src/unicode_tables.cpp answer ASCII without a binary
+# search: the tables that cover ASCII (UTS-46 mapping, Bidi_Class) through a
+# two-stage trie, the rest through a bounds test against their own first listed
+# code point. Every one of those constants and arrays is DERIVED in
+# data-raw/generate_unicode_tables.R from the UCD data, so no fast path can
+# disagree with the data by construction.
 #
 # These tests exist to catch a break in that construction -- a hand-edited
-# boundary, an off-by-one in the emitted index -- which would otherwise show up
+# boundary, an off-by-one in an emitted table -- which would otherwise show up
 # only as a wrong answer on one code point. They assert the UTS-46 spec, not a
 # snapshot of the tables.
 
-test_that("every ASCII code point maps per UTS-46 (IDNA_ASCII direct index)", {
-  # Exhaustive over the direct-index array. NUL is excluded: R strings cannot
+test_that("every ASCII code point maps per UTS-46", {
+  # Exhaustive over ASCII. NUL is excluded: R strings cannot
   # carry an embedded zero byte, so it is unreachable through this surface.
   cps <- 1:127
   mid <- vapply(cps, intToUtf8, character(1))
@@ -887,10 +887,10 @@ test_that("every ASCII code point maps per UTS-46 (IDNA_ASCII direct index)", {
   )
 })
 
-test_that("Bidi_Class of ASCII survives the direct index (BIDI_ASCII)", {
+test_that("ASCII characters have their Bidi_Class", {
   # An Arabic label makes the whole domain a Bidi domain, so CheckBidi runs and
   # reads Bidi_Class for the ASCII characters of every other label too.
-  # Digits are EN, letters L, hyphen ES -- the values BIDI_ASCII must carry.
+  # Digits are EN, letters L, hyphen ES.
   arabic <- "\u0645\u062b\u0627\u0644" # "mithal", Arabic script (Bidi AL)
   expect_false(is.na(host_normalize(paste0(arabic, ".com"))))
   # RFC 5893 rule 2 admits EN in an RTL label; rule 3 requires it to end in

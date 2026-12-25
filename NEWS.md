@@ -26,6 +26,8 @@
 
 * `normalization_profile_info()` gains a `label_length_cap` column, the longest A-label read or written where no DNS limit applies (`PUNY-usyzlrmo`).
 
+* A new Unicode version no longer retires the oldest one that punycoder ships: 16.0.0 stays selectable and is not deprecated. The compiled library is smaller all the same (#22).
+
 ## Bug fixes
 
 * `validate_domain(strict = TRUE)` counts the DNS limits, 63 octets per label and 253 per name, on the full `xn--` form, prefix included (RFC 1035 §2.3.4, #15).

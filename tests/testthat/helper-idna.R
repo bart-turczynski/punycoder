@@ -115,8 +115,8 @@ idna_corpus <- function(version) {
 
 # The corpus as a plain vector of distinct host inputs: both the source column
 # and the expected A-label column, since a valid output is itself a valid input
-# and doubling the pool costs nothing. Used by the tests that compare two table
-# sets or two builds against each other rather than against an expectation.
+# and doubling the pool costs nothing. Used by the tests that compare two
+# versions or two builds against each other rather than against an expectation.
 idna_v2_corpus <- function(version) {
   df <- idna_corpus(version)
   corpus <- unique(c(df$source, df$to_ascii))

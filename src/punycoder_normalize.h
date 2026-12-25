@@ -31,10 +31,10 @@ struct HostNormalizeResult {
 // a browser mode: full WHATWG host policy lives upstack in rurl.
 //
 // `unicode_version` is a different kind of member from the three flags -- it
-// does not relax a check, it selects the DATA every check reads. It lives here
-// because UTS #46 treats the Unicode version as a parameter of conformance, so
-// it is part of the profile identity that normalization_profile_info() reports,
-// exactly as the flags are.
+// does not relax a check, it says which Unicode data the checks answer by. It
+// lives here because UTS #46 treats the Unicode version as a parameter of
+// conformance, so it is part of the profile identity that
+// normalization_profile_info() reports, exactly as the flags are.
 struct NormalizeOptions {
     bool check_hyphens = true;      // V2/V3: "--" in 3rd/4th, leading/trailing;
                                     // off, V4: no decoded label begins "xn--"
