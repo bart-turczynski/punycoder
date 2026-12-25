@@ -10,6 +10,10 @@
 
 * The profile token is now `uts46-nontransitional-std3-v6` because `host_normalize(check_hyphens = FALSE)` now returns `NA` for a label whose decoded form begins with `xn--`, per UTS #46 §4.1 criterion 4 (#16).
 
+* The profile token is now `uts46-nontransitional-std3-v7` because the default Unicode version moved from 17.0.0 to 18.0.0; `unicode_version` still takes `"17.0.0"` and `"16.0.0"` (#24).
+
+* Under Unicode 18.0.0, `host_normalize()` refuses U+1B3A, U+1B3C and U+1B42, Balinese vowel signs, in a right-to-left label; under 17.0.0 they are allowed (RFC 5893 §2, #24).
+
 * `validate_domain()` reports URL-shaped input as `looks_like_url`: with `strict = FALSE` it was valid, with `strict = TRUE` it had another code, mostly `ascii_domain_characters` (#19).
 
 * punycoder now requires R >= 4.1.0, up from 3.5.0 (`SEOR-wxelnnmt`).

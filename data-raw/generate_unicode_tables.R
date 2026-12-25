@@ -6,7 +6,7 @@
 #
 # Run from the package root, naming every version the package ships:
 #
-#   Rscript data-raw/generate_unicode_tables.R 17.0.0 16.0.0
+#   Rscript data-raw/generate_unicode_tables.R 18.0.0 17.0.0 16.0.0
 #
 # The newest version gets a full set of tables, src/unicode_tables.{h,cpp}. An
 # older one is that set plus a list of differences (ADR-021), and the lists go

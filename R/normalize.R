@@ -32,7 +32,7 @@
 #' `UseSTD3ASCIIRules`. IDNA2003 / Nameprep (RFC 3490/3491/3454) is not used.
 #'
 #' The default applies the full strict UTS #46 profile
-#' (`uts46-nontransitional-std3-v6`). The `check_hyphens`, `use_std3`, and
+#' (`uts46-nontransitional-std3-v7`). The `check_hyphens`, `use_std3`, and
 #' `verify_dns_length` arguments are UTS #46 processing flags that can each be
 #' relaxed independently; pass the *same* values to
 #' [normalization_profile_info()] to obtain the identity of the resulting

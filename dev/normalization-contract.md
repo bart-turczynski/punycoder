@@ -22,14 +22,14 @@ are normative; changing any of them follows section 8 versioning.
    only for the deterministic Punycode (RFC 3492) transform.** This is the only
    architecture that makes behavior provably backend-independent, because the
    in-tree fallback today performs *no* normalization. See section 6.
-3. **One pinned Unicode version per release: Unicode 17.0.0.** The vendored
-   UTS-46 + NFC data fixes the default `unicode_version = "17.0.0"`. Moving the
+3. **One pinned Unicode version per release: Unicode 18.0.0.** The vendored
+   UTS-46 + NFC data fixes the default `unicode_version = "18.0.0"`. Moving the
    *pin* is a behavior change requiring a punycoder release, a `-vN` profile
    revision bump, and a `pslr` compatibility review; it last moved from
-   `"16.0.0"` in 1.3.0 (ADR-017). A build may additionally ship other versions,
-   which a caller selects per call (`host_normalize(unicode_version = )`); that
-   never moves the pin and never changes a default-path result. See sections 4
-   and 7.
+   `"17.0.0"`, after 1.3.0 (ADR-017, #24). A build may additionally ship other
+   versions, which a caller selects per call
+   (`host_normalize(unicode_version = )`); that never moves the pin and never
+   changes a default-path result. See sections 4 and 7.
 
 ## 1. Purpose and scope
 
@@ -87,7 +87,7 @@ host_normalize(x, check_hyphens = TRUE, use_std3 = TRUE, verify_dns_length = TRU
   `NA_character_` (missing, not invalid).
 - `check_hyphens`, `use_std3`, `verify_dns_length`: logical scalars, the three
   UTS #46 processing flags exposed as knobs. Each defaults to `TRUE` (the full
-  `uts46-nontransitional-std3-v6` profile); each may be relaxed independently.
+  `uts46-nontransitional-std3-v7` profile); each may be relaxed independently.
   Behavior must **not** read the process-wide `punycoder.strict` option
   (PRD §4). `CheckBidi` and `CheckJoiners` always apply and are **not** knobs.
   These are UTS #46 parameters, not a browser mode: full WHATWG host policy
@@ -124,7 +124,7 @@ The profile is **UTS-46** with these parameters, fixed for the current revision:
 | `CheckJoiners` | `true` |
 | `VerifyDnsLength` | `true` (label 1–63 octets; total ≤ 253, excluding the root dot) |
 
-`normalization_profile = "uts46-nontransitional-std3-v6"`. The `-vN` suffix is a
+`normalization_profile = "uts46-nontransitional-std3-v7"`. The `-vN` suffix is a
 profile revision: any change to the parameters above, to the accept/reject or
 output of the algorithm in section 4, **or to the pinned Unicode version**,
 increments it.
@@ -154,7 +154,8 @@ encoded A-label capped at 1024 octets under `verify_dns_length = FALSE`
 (section 4, step 5; PUNY-pcjmitrh). `-v4` had shipped from `main` through
 r-universe on the same ground, so the cap takes a new token too. `-v6` denotes
 `-v5` plus UTS #46 §4.1 criterion 4 under `check_hyphens = FALSE` (section 4,
-step 3d; #16), again a new token because `-v5` had shipped that way.
+step 3d; #16), again a new token because `-v5` had shipped that way. `-v7`
+denotes `-v6` with the pin at 18.0.0 (#24).
 
 The uncapped profile (`cap_label_length = FALSE`, ADR-019) does not increment
 `-vN`: no existing token's results change. It appends `+no-label-cap` to the
@@ -276,8 +277,8 @@ Returns a one-row base `data.frame` (stable column names and types):
 
 | Column | Type | Meaning |
 |---|---|---|
-| `profile` | character | `"uts46-nontransitional-std3-v6"` |
-| `unicode_version` | character | the data version this call used; the pinned default is `"17.0.0"` |
+| `profile` | character | `"uts46-nontransitional-std3-v7"` |
+| `unicode_version` | character | the data version this call used; the pinned default is `"18.0.0"` |
 | `idna` | character | `"uts46"` |
 | `transitional` | logical | `FALSE` |
 | `use_std3` | logical | `TRUE` |
@@ -293,7 +294,7 @@ Returns a one-row base `data.frame` (stable column names and types):
 `normalizer_version`. `backend` is diagnostic and must never enter a
 reproducibility key or a cache key.
 
-The pinned `unicode_version` is `"17.0.0"`, fixed at build time from the
+The pinned `unicode_version` is `"18.0.0"`, fixed at build time from the
 vendored UTS-46 + normalization data. There is exactly one *pinned* version per
 punycoder release, and it is what a no-argument call reports.
 
@@ -325,6 +326,12 @@ recorded key describe a normalization that never happened.
   stays selectable as long as the list stays exact and short. Removing a version
   is announced in `NEWS.md` one release before it happens, and
   `unicode_versions()` is the check for a caller who named it (ADR-017).
+- A newer Unicode version accepts names with the characters it added, and gives
+  every name that both versions accept the same value. One update so far also
+  changed characters that existed: in 18.0.0 the `Bidi_Class` of U+1B3A, U+1B3C
+  and U+1B42 (Balinese vowel signs) went from NSM to L. Only names with
+  right-to-left text notice. RFC 5893 now refuses these signs in a right-to-left
+  label (rule 2), and lets one end a left-to-right label after a symbol (rule 6).
 - The relaxed flags (`check_hyphens`, `use_std3`, `verify_dns_length`), and
   `cap_label_length = FALSE` on top of `verify_dns_length = FALSE`, are
   monotone: relaxing any of them must never change a result the full profile
@@ -344,7 +351,8 @@ recorded key describe a normalization that never happened.
 - [x] Profile parameters (section 3) and the `normalization_profile` token
       agreed (`uts46-nontransitional-std3-v1`).
 - [x] `unicode_version` baseline pinned: `16.0.0`. (Baseline as ratified; the
-      pin moved to `17.0.0` in 1.3.0 under the section 8 rule — ADR-017.)
+      pin moved to `17.0.0` in 1.3.0 and to `18.0.0` after it, under the
+      section 8 rule — ADR-017.)
 - [x] Section 5 examples adopted as the seed contract-test fixtures.
 - [x] `normalization_profile_info()` schema agreed, with `pslr::psl_version()`
       consuming `profile` + `unicode_version`.

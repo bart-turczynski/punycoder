@@ -128,8 +128,8 @@ make_inputs <- function() {
 # "b" before the acute accent, not "a": the two don't compose, so a changed
 # combining class shows as another order.
 point_names <- function() {
-  points <- c(1:0xD7FF, 0xE000:0x3347F, 0xE0000:0xE01EF)
-  alike <- c(0x3400:0x9FFF, 0xAC00:0xD7A3, 0x17000:0x18CFF, 0x20000:0x3347F)
+  points <- c(1:0xD7FF, 0xE000:0x3FFFF, 0xE0000:0xE01EF)
+  alike <- c(0x3400:0x9FFF, 0xAC00:0xD7A3, 0x17000:0x18CFF, 0x20000:0x3FFFF)
   places <- c(
     "_b.example", "a_\u200D.example",
     "_\u0301\u0327b.example", "b\u0301_b.example",

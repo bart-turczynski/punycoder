@@ -95,17 +95,17 @@ test_that("the profile token distinguishes a non-default version", {
   # Shipping a further version must never move it; only moving the pin
   # itself does, and then by incrementing -vN (ADR-017).
   expect_identical(normalization_profile_info()$profile,
-                   "uts46-nontransitional-std3-v6")
+                   "uts46-nontransitional-std3-v7")
   expect_identical(
     normalization_profile_info(unicode_version = info$default)$profile,
-    "uts46-nontransitional-std3-v6"
+    "uts46-nontransitional-std3-v7"
   )
 
   # Anything else appends a tag, on the same rule as a relaxed flag, so two
   # genuinely different normalizations can never mint identical() tokens.
   alt <- normalization_profile_info(unicode_version = other[[1L]])
   expect_identical(alt$profile,
-                   paste0("uts46-nontransitional-std3-v6+unicode-",
+                   paste0("uts46-nontransitional-std3-v7+unicode-",
                           other[[1L]]))
   expect_identical(alt$unicode_version, other[[1L]])
   expect_false(identical(alt$profile, normalization_profile_info()$profile))
@@ -114,7 +114,7 @@ test_that("the profile token distinguishes a non-default version", {
   expect_identical(
     normalization_profile_info(use_std3 = FALSE,
                                unicode_version = other[[1L]])$profile,
-    paste0("uts46-nontransitional-std3-v6+no-std3+unicode-", other[[1L]])
+    paste0("uts46-nontransitional-std3-v7+no-std3+unicode-", other[[1L]])
   )
 })
 
@@ -124,7 +124,7 @@ test_that("the pinned version and the profile revision move together", {
   # one token name two normalizations (ADR-017). Released rows never change: add
   # one.
   history <- c(v1 = "16.0.0", v2 = "17.0.0", v3 = "17.0.0", v4 = "17.0.0",
-               v5 = "17.0.0", v6 = "17.0.0")
+               v5 = "17.0.0", v6 = "17.0.0", v7 = "18.0.0")
   info <- punycoder:::.unicode_version_info()
   expect_identical(info$revision, length(history))
   expect_identical(info$default, history[[info$revision]])
@@ -151,7 +151,7 @@ test_that("one set of settings drives the result and its profile (#23)", {
   expect_identical(nrow(flags), 12L)
 
   # A character that is new in each shipped version tells the versions apart.
-  first_in <- c("16.0.0" = 0x1C8A, "17.0.0" = 0x20C1)
+  first_in <- c("16.0.0" = 0x1C8A, "17.0.0" = 0x20C1, "18.0.0" = 0x20C2)
   expect_named(first_in, unicode_versions(), ignore.order = TRUE)
   newer <- vapply(first_in, intToUtf8, "")
 
@@ -224,13 +224,10 @@ test_that("each shipped version is idempotent over the conformance corpus", {
   }
 })
 
-# The invariant the whole multi-version epic rests on: a Unicode bump is
-# provably accept-only for this pipeline (every code point that changed between
-# the shipped versions moved OUT of `disallowed`, never into it), so a newer
-# version may newly accept a host but must never reject one an older version
-# accepted, nor return a different value for it. That is strictly stronger and
-# more durable than any fixed delta count, and it mirrors the "relaxation is
-# monotone" rule of the flags (dev/normalization-contract.md section 8).
+# A newer version accepts the characters it added, and gives a host that both
+# versions accept the same value (dev/normalization-contract.md section 8). It
+# refuses nothing that an older one accepts, apart from the names in the next
+# test, which the corpora don't hold.
 test_that("a newer version only ever accepts more, never differently", {
   versions <- unicode_versions()
   skip_if(length(versions) < 2L, "build ships only one version")
@@ -239,8 +236,8 @@ test_that("a newer version only ever accepts more, never differently", {
     older <- versions[[i]]
     newer <- versions[[i + 1L]]
 
-    # Run over BOTH corpora: the newer one carries the newly assigned code
-    # points, the older one guards the inputs that already worked.
+    # Over every corpus: the newer ones carry the newly assigned code points,
+    # the older ones guard the inputs that already worked.
     for (cv in versions) {
       corpus <- idna_v2_corpus(cv)
       a <- host_normalize(corpus, unicode_version = older)
@@ -255,14 +252,43 @@ test_that("a newer version only ever accepts more, never differently", {
   }
 })
 
+test_that("three Balinese signs have the Bidi_Class of the version (#24)", {
+  # U+1B3A, U+1B3C and U+1B42 went from NSM to L in 18.0.0. That matters only in
+  # a name with right-to-left text (RFC 5893 section 2).
+  signs <- intToUtf8(c(0x1B3A, 0x1B3C, 0x1B42), multiple = TRUE)
+  alef <- intToUtf8(0x5D0)
+  symbol <- intToUtf8(0x2615)
+  hosts <- c(
+    paste0(alef, signs, alef),               # rule 2: no L beside right-to-left
+    paste0(alef, signs),                     # the same
+    paste0("a", symbol, signs, ".", alef),   # rule 6: L must come last
+    paste0("a", symbol, signs)               # no right-to-left text
+  )
+  expect_length(hosts, 12L)
+  hosts <- list(text = hosts, encoded = puny_encode(hosts, strict = FALSE))
+  expect_false(anyNA(hosts$encoded))
+
+  for (version in unicode_versions()) {
+    is_l <- numeric_version(version) >= "18.0.0"
+    refused <- rep(c(is_l, is_l, !is_l, FALSE), each = 3L)
+    for (form in hosts) {
+      out <- host_normalize(form, unicode_version = version)
+      expect_identical(is.na(out), refused, info = version)
+      expect_identical(out[!refused], hosts$encoded[!refused], info = version)
+    }
+  }
+})
+
 test_that("each version accepts exactly its own code points", {
   # Every code point of the planes in use, between "a" and "b", as text and in
-  # an xn-- label: how many a version accepts, and their sum. The numbers for
-  # 16.0.0 and 17.0.0 come from commit bae0203, which had a full set of tables
-  # for each. A range that is off by one at either end changes them.
+  # an xn-- label: how many a version accepts, and their sum. The numbers come
+  # from commit bae0203, which had a full set of tables for each version, with
+  # one for 18.0.0 made by its own generator. A range that is off by one at
+  # either end changes them.
   accepted_by <- list(
     "16.0.0" = c(151097, 15883383091, 146024, 15540557143),
-    "17.0.0" = c(155870, 16822612822, 150768, 16477268297)
+    "17.0.0" = c(155870, 16822612822, 150768, 16477268297),
+    "18.0.0" = c(168853, 19880463978, 163663, 19525662920)
   )
   expect_named(accepted_by, unicode_versions())
 

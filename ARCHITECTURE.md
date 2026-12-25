@@ -198,14 +198,16 @@ composition, UTS #46 mapping/status, combining-mark set, `Bidi_Class`,
 the UCD cache is scoped per version.
 
 **Several versions ship on one set of tables (ADR-021).** The newest version has
-the full set. An older one, 16.0.0 now, is that set and a list of differences in
-`src/unicode_versions.cpp`: the ranges of characters that came later, and the
-characters whose `Bidi_Class` was another one. `host_normalize_one()` refuses a
-host that holds a later character, before mapping and again in the payload of an
-`xn--` label; everything after that is the same code on the same tables.
+the full set. An older one, 17.0.0 or 16.0.0, is that set and a list of
+differences in `src/unicode_versions.cpp`: the ranges of characters that came
+later, and the characters whose `Bidi_Class` was another one.
+`host_normalize_one()` refuses a host that holds a later character, before
+mapping and again in the payload of an `xn--` label, and the Bidi rule asks for
+the class a character had in that version. Everything else is the same code on
+the same tables.
 
 The public surface **defaults** to one pinned version per release (currently
-17.0.0, `kDefaultUnicodeVersion`) and selects another per call with
+18.0.0, `kDefaultUnicodeVersion`) and selects another per call with
 `host_normalize(unicode_version = )`, listing what is available via
 `unicode_versions()` (ADR-016). `NULL` means the pin; an unshipped version is an
 error, never a fall back. A non-default selection appends `+unicode-<version>`
@@ -285,7 +287,8 @@ Grouped by concern; add tests to the matching file for any user-visible change:
   `#ifdef PUNYCODER_USE_LIBIDN2` through domain code (ADR-008).
 - **New Unicode version** → run `Rscript data-raw/generate_unicode_tables.R` with
   every version to ship, then `Rscript data-raw/fetch_idna_fixtures.R` for their
-  conformance files (ADR-021). Nothing else names a version but the pin.
+  conformance files (ADR-021), and add the SHA-256 of the new source files to
+  `data-raw/unicode-files.sha256`. Nothing else names a version but the pin.
 - **Unicode version bump** (which version is the pinned default) → move
   `kDefaultUnicodeVersion` and raise `kProfileRevision`;
   `normalization_profile_info()` reads both. Follow

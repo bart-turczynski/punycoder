@@ -45,13 +45,13 @@ extern const std::size_t UNICODE_VERSION_COUNT;
 // a deliberate edit here. Moving this pin is a reviewed behavior change under
 // section 8 of dev/normalization-contract.md, and it increments
 // kProfileRevision too (ADR-017).
-constexpr const char* kDefaultUnicodeVersion = "17.0.0";
+constexpr const char* kDefaultUnicodeVersion = "18.0.0";
 
 // The N of the "-vN" in normalization_profile_info()$profile. It goes up by one
 // with every change to what the calls behind an existing token answer, a move of
 // the pin included, so that no token ever names two normalizations (contract
 // section 3, ADR-018).
-constexpr int kProfileRevision = 6;
+constexpr int kProfileRevision = 7;
 
 // The shipped version of that name, or nullptr.
 const UnicodeVersion* find_unicode_version(const char* name) noexcept;
