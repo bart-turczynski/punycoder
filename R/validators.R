@@ -69,7 +69,9 @@ is_idn <- function(x) {
 #'
 #' @param x Character vector of domain names to validate
 #' @param strict Logical; whether to apply strict validation. Defaults to
-#'   `getOption("punycoder.strict", TRUE)`.
+#'   `getOption("punycoder.strict", TRUE)`. Strict validation checks the DNS
+#'   length limits, 63 octets per label and 253 per name without the root dot,
+#'   on the encoded (`xn--`) form. `strict = FALSE` does not check them.
 #' @return An object of class \code{"punycoder_validation"} (a named list)
 #'   with components:
 #'   \describe{

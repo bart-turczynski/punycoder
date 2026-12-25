@@ -297,7 +297,7 @@ test_that("validate_domain exposes lower-level domain error messages", {
   expect_match(result$errors[[5]], "exceeds 63 characters")
 
   expect_identical(result$error_codes[[6]], "domain_too_long")
-  expect_match(result$errors[[6]], "max 253 characters")
+  expect_match(result$errors[[6]], "max 253 characters in xn-- form")
 
   expect_identical(result$error_codes[[7]], "truncated_punycode_input")
   expect_match(result$errors[[7]], "Truncated punycode input")
@@ -386,4 +386,77 @@ test_that("domain at 253-char boundary", {
   stopifnot(nchar(domain_254) == 254)
   expect_identical(puny_encode(domain_254, strict = TRUE), domain_254)
   expect_false(validate_domain(domain_254, strict = TRUE)$valid)
+})
+
+# DNS counts 63 octets per label and 253 per name on the xn-- form (RFC 1035
+# section 2.3.4, RFC 5891 section 4.2.4), not on the text as typed (#15).
+test_that("strict validation counts a label with its xn-- prefix", {
+  labels <- paste0("é", strrep("a", 50:62))
+  octets <- nchar(puny_encode(labels))
+  expect_identical(range(octets), c(58L, 70L)) # both sides of 63
+
+  result <- validate_domain(paste0(labels, ".com"))
+  expect_identical(result$valid, octets <= 63L)
+  expect_identical(
+    unique(unlist(result$error_codes)), "encoded_label_too_long"
+  )
+  # The same label given as an A-label gets the same verdict.
+  encoded <- validate_domain(paste0(puny_encode(labels), ".com"))
+  expect_identical(encoded$valid, result$valid)
+  expect_identical(
+    !is.na(host_normalize(paste0(labels, ".com"))), result$valid
+  )
+})
+
+test_that("strict validation counts a name in its xn-- form", {
+  # "é" is xn--9ca: 7 octets in DNS, 2 as typed. The last label brings the
+  # encoded name to 252, 253 and 254 octets, and the typed one to 5 fewer.
+  start <- paste(c("é", strrep(c("a", "b", "c"), 63)), collapse = ".")
+  names <- paste(start, strrep("d", 52:54), sep = ".")
+  expect_identical(nchar(puny_encode(names)), 252:254)
+  result <- validate_domain(names)
+  expect_identical(result$valid, c(TRUE, TRUE, FALSE))
+  expect_identical(result$error_codes[[3]], "domain_too_long")
+  # The root dot is not part of the length.
+  expect_identical(validate_domain(paste0(names, "."))$valid, result$valid)
+  expect_identical(!is.na(host_normalize(names)), result$valid)
+
+  # An A-label counts as given, next to a label that has to be encoded.
+  mixed <- paste(
+    paste(c("xn--9ca", strrep(c("a", "b"), 63), "é", strrep("c", 63)),
+          collapse = "."),
+    strrep("d", 45:46), sep = "."
+  )
+  expect_identical(nchar(puny_encode(mixed)), 253:254)
+  expect_identical(validate_domain(mixed)$valid, c(TRUE, FALSE))
+
+  # Longer than 253 octets as typed, but not in DNS.
+  han <- vapply(1:5, function(i) intToUtf8(0x4E00 + 37 * i + 1:20), "")
+  han <- paste(han, collapse = ".")
+  expect_gt(nchar(han, "bytes"), 253L)
+  expect_lte(nchar(puny_encode(han)), 253L)
+  expect_true(validate_domain(han)$valid)
+})
+
+test_that("a name with more than one fault reports a stable code", {
+  code <- function(...) {
+    validate_domain(paste(c(...), collapse = "."))$error_codes[[1]]
+  }
+  # Over 253 characters: too long however it is encoded, so checked first.
+  expect_identical(code(rep(strrep("é", 25), 10), "a_b"), "domain_too_long")
+  # Over 253 octets, but not 253 characters: the first label at fault.
+  expect_identical(
+    code(rep(strrep("é", 25), 9), "a_b"), "ascii_domain_characters"
+  )
+  expect_identical(code(strrep("é", 130)), "encoded_label_too_long")
+})
+
+test_that("strict = FALSE does not check DNS lengths", {
+  long <- c(
+    paste0("é", strrep("a", 60), ".com"),
+    paste0(strrep("a", 64), ".com"),
+    paste(rep(strrep("a", 60), 5), collapse = ".")
+  )
+  expect_false(any(validate_domain(long, strict = TRUE)$valid))
+  expect_true(all(validate_domain(long, strict = FALSE)$valid))
 })

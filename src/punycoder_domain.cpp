@@ -29,14 +29,18 @@ bool is_valid_ascii_domain_char(unsigned char c) {
     return std::isalnum(c) != 0 || c == '-';
 }
 
-void validate_encoded_label_length(const std::string& encoded) {
-    size_t payload_size = encoded.size();
-    if (starts_with_xn_prefix(encoded)) {
-        payload_size -= 4;
-    }
-    if (payload_size > 63) {
-        throw_error(ErrorCode::encoded_label_too_long);
-    }
+// DNS limits (RFC 1035 section 2.3.4), counted on the name as DNS carries it:
+// every label in its xn-- form, prefix included, and the name with its
+// separating dots but without the root dot.
+constexpr size_t kMaxDnsLabelOctets = 63;
+constexpr size_t kMaxDnsNameOctets = 253;
+
+// Code points in UTF-8 text: every byte but the continuation bytes. Never more
+// than the bytes, ill-formed text included; the labels are checked later.
+size_t count_codepoints(const std::string& utf8) {
+    return static_cast<size_t>(std::count_if(utf8.begin(), utf8.end(),
+        [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }
+    ));
 }
 
 LabelInfo classify_label(
@@ -80,14 +84,18 @@ LabelInfo classify_label(
     info.needs_encoding = !info.is_ascii;
     info.needs_decoding = info.is_ascii && info.has_xn_prefix;
 
-    if (strict && verify_dns_length && info.is_ascii && label.size() > 63) {
+    if (strict && verify_dns_length && info.is_ascii &&
+        label.size() > kMaxDnsLabelOctets) {
         throw_error(ErrorCode::domain_label_too_long);
     }
 
     return info;
 }
 
-void plan_label_transform(
+// Returns the label's length in octets as DNS counts it. Without `strict` a
+// label that needs encoding is not always encoded, and then this is the length
+// as given; only strict validation reads it.
+size_t plan_label_transform(
     LabelInfo* label,
     const LabelBackend& backend,
     bool strict,
@@ -118,11 +126,11 @@ void plan_label_transform(
         if (transform == DomainTransform::decode) {
             label->transformed = std::move(decoded);
         }
-        return;
+        return label->value.size();
     }
 
     if (!label->needs_encoding) {
-        return;
+        return label->value.size();
     }
 
     if (transform != DomainTransform::encode && !strict) {
@@ -130,12 +138,13 @@ void plan_label_transform(
         // this branch it doesn't run, so validate directly to preserve the
         // contract that any non-ASCII label is checked for well-formed UTF-8.
         utf8_to_codepoints(label->value);
-        return;
+        return label->value.size();
     }
 
     std::string encoded = backend.encode(label->value);
-    if (strict && verify_dns_length) {
-        validate_encoded_label_length(encoded);
+    const size_t encoded_size = encoded.size();
+    if (strict && verify_dns_length && encoded_size > kMaxDnsLabelOctets) {
+        throw_error(ErrorCode::encoded_label_too_long);
     }
     // The input cap above bounds the U-label at kMaxLabelLength bytes, not
     // the A-label it encodes to: spread-out code points can encode to more.
@@ -146,12 +155,13 @@ void plan_label_transform(
     // decode and validation also encode a non-ASCII label, as a check, and
     // must accept that U-label as before.
     if (transform == DomainTransform::encode &&
-        encoded.size() > kMaxLabelLength) {
+        encoded_size > kMaxLabelLength) {
         throw_error(ErrorCode::label_length_limit);
     }
     if (transform == DomainTransform::encode) {
         label->transformed = std::move(encoded);
     }
+    return encoded_size;
 }
 
 }  // namespace
@@ -216,16 +226,29 @@ ParsedDomain validate_and_parse_domain(
         throw_error(ErrorCode::domain_empty);
     }
 
-    if (strict && verify_dns_length && core.size() > 253) {
+    // The name's length counts its encoded form (#15), which has at least one
+    // octet per code point: an ASCII label is itself, an encoded one is longer.
+    // So more than 253 code points are too many whatever they encode to, and
+    // such a name is refused before any label is read. For an all-ASCII name
+    // this is the whole check.
+    const bool verify_name_length = strict && verify_dns_length;
+    if (verify_name_length && count_codepoints(core) > kMaxDnsNameOctets) {
         throw_error(ErrorCode::domain_too_long);
     }
 
     std::vector<std::string> raw_labels = split_on_dot(core);
     result.labels.reserve(raw_labels.size());
+    size_t encoded_size = raw_labels.size() - 1;  // the separating dots
     for (const std::string& raw_label : raw_labels) {
         LabelInfo label = classify_label(raw_label, strict, verify_dns_length);
-        plan_label_transform(&label, backend, strict, verify_dns_length, transform);
+        encoded_size += plan_label_transform(
+            &label, backend, strict, verify_dns_length, transform
+        );
         result.labels.push_back(std::move(label));
+    }
+
+    if (verify_name_length && encoded_size > kMaxDnsNameOctets) {
+        throw_error(ErrorCode::domain_too_long);
     }
 
     return result;
