@@ -255,6 +255,34 @@ test_that("a name with an underscore decodes again when not strict", {
   expect_error(puny_encode(names[[1]], strict = TRUE), "ASCII domain labels")
 })
 
+test_that("no build reads anything but letters and 0-9 as a Punycode digit", {
+  # The first digit is the character's value v, and "a", 0, ends the number: so
+  # U+0080 + v (RFC 3492 sections 5 and 6.2). "a" itself ends the first number
+  # and leaves a second one. libidn2 reads "_" as "a" (#28).
+  characters <- setdiff(ascii_characters, "-")
+  labels <- paste0("xn--", characters, "a")
+  values <- c(letters, 0:9)
+  value <- match(tolower(characters), values) - 1L
+  decoded <- vapply(value, function(v) {
+    intToUtf8(c(if (v %in% 0L) 0x80, 0x80 + v))
+  }, "")
+
+  expect_identical(puny_decode(labels, strict = FALSE), decoded)
+  expect_identical(
+    validate_domain(labels, strict = FALSE)$valid, !is.na(decoded)
+  )
+  d <- backend_decisions(labels, "decode_domain", strict = FALSE)
+  expect_identical(d$fb_out, decoded)
+  if (d$available) {
+    expect_identical(d$li_out, decoded)
+  }
+
+  # Later in the number, after basic characters, and as the only digit.
+  for (label in c("xn--bcher-kv_", "xn--foo_bar", "xn--a_-_ja", "xn--_")) {
+    expect_strict_contract(puny_decode, label, "^Error decoding domain:")
+  }
+})
+
 # --- Fallback correctness without libidn2 ---------------------------------
 #
 # When libidn2 is present the public API routes label work through it, so the

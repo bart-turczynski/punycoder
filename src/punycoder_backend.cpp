@@ -57,6 +57,12 @@ Encoded encode_label_libidn2(const std::vector<uint32_t>& ulabel) {
 // Whatever `any_ascii` says, libidn2 has its own idea of a basic code point; the
 // only caller that sets it never comes here (ADR-003).
 Decoded decode_label_libidn2(const std::string& alabel, bool /*any_ascii*/) {
+    // libidn2 reads "_" in the digits, after the last hyphen, as the digit "a"
+    // (#28). Only letters and 0-9 are digits (RFC 3492 section 5).
+    if (alabel.find('_', alabel.rfind('-')) != std::string::npos) {
+        return ErrorCode::invalid_punycode_digit;
+    }
+
     const char* payload = alabel.c_str() + kAcePrefixLength;
     const size_t payload_size = alabel.size() - kAcePrefixLength;
     size_t buffer_size = std::max<size_t>(32, payload_size + 16);
