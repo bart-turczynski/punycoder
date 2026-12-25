@@ -82,6 +82,11 @@ std::string decode_label_libidn2(const std::string& label) {
 
         if (rc == IDN2_OK) {
             output.resize(output_length);
+            // libidn2 refuses a high surrogate but not a low one (#27).
+            if (!std::all_of(output.begin(), output.end(),
+                             is_valid_unicode_scalar)) {
+                throw_error(ErrorCode::decoded_code_point_out_of_range);
+            }
             return codepoints_to_utf8(output);
         }
         // # nocov start

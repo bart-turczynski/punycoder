@@ -185,6 +185,33 @@ test_that("fallback and libidn2 agree to reject malformed domains", {
   expect_true(all(d$fb_reject))
 })
 
+test_that("no build decodes to what is not a Unicode character", {
+  # "a" and then U+D800, U+DBFF, U+DC00, U+DFFF, U+110000 or U+7FFFFF, and a
+  # number past 2^31 - 1. UTF-8 cannot hold any of them (RFC 3629 section 3).
+  # libidn2 refuses all but the low surrogates, U+DC00 to U+DFFF (#27).
+  refused <- c(
+    "xn--a-rc4g", "xn--a-7z5g", "xn--a-9z5g", "xn--a-qo7g",
+    "xn--a-j023p", "xn--a-yq908k", "xn--a-99999999"
+  )
+  # The neighbors: U+D7FF, U+E000 and U+10FFFF.
+  accepted <- c("xn--a-pc4g", "xn--a-so7g", "xn--a-h023p")
+  decoded <- c("a\ud7ff", "a\ue000", "a\U{10ffff}")
+
+  for (strict in c(TRUE, FALSE)) {
+    d <- backend_decisions(refused, "decode_domain", strict)
+    expect_identical(d$fb_out, rep(NA_character_, 7))
+    expect_identical(d$li_out, rep(NA_character_, 7))
+    valid <- validate_domain(c(refused, accepted), strict = strict)$valid
+    expect_identical(valid, rep(c(FALSE, TRUE), c(7, 3)))
+    expect_identical(puny_decode(accepted, strict = strict), decoded)
+  }
+  for (label in refused[1:6]) {
+    expect_strict_contract(puny_decode, label, "code point out of range")
+  }
+  expect_strict_contract(puny_decode, refused[[7]], "Punycode overflow")
+  expect_identical(host_normalize(refused), rep(NA_character_, 7))
+})
+
 # --- Fallback correctness without libidn2 ---------------------------------
 #
 # When libidn2 is present the public API routes label work through it, so the
