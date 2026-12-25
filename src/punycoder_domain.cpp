@@ -1,7 +1,6 @@
 #include "punycoder_core.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cstddef>
 #include <string>
 
@@ -9,8 +8,14 @@ namespace punycoder {
 
 namespace {
 
+// By range, not with <cctype>, which follows the locale: in a macOS UTF-8
+// locale std::isalpha() calls some bytes of non-ASCII characters letters.
+bool is_ascii_letter(unsigned char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
 bool is_valid_ascii_domain_char(unsigned char c) {
-    return std::isalnum(c) != 0 || c == '-';
+    return is_ascii_letter(c) || (c >= '0' && c <= '9') || c == '-';
 }
 
 // DNS limits (RFC 1035 section 2.3.4), counted on the name as DNS carries it:
@@ -160,13 +165,13 @@ bool looks_like_url_input(const std::string& input) {
 
     size_t colon_pos = input.find(':');
     if (colon_pos != std::string::npos && colon_pos > 0 &&
-        std::isalpha(static_cast<unsigned char>(input[0])) != 0) {
+        is_ascii_letter(static_cast<unsigned char>(input[0]))) {
         bool scheme_like = std::all_of(
             input.begin() + 1,
             input.begin() + colon_pos,
             [](char c) {
-                unsigned char uc = static_cast<unsigned char>(c);
-                return std::isalnum(uc) != 0 || c == '+' || c == '-' || c == '.';
+                return is_valid_ascii_domain_char(static_cast<unsigned char>(c)) ||
+                       c == '+' || c == '.';
             }
         );
         if (scheme_like) {

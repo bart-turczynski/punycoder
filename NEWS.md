@@ -24,6 +24,8 @@
 
 * `validate_domain(strict = TRUE)` counts the DNS limits, 63 octets per label and 253 per name, on the full `xn--` form, prefix included (RFC 1035 §2.3.4, #15).
 
+* `puny_encode()` and `puny_decode()` recognize URL-shaped input alike in every locale; on macOS, whether `ú.com:80` was refused depended on it (#19).
+
 * `validate_domain()` and `puny_decode()` report `punycode_overflow` for a malformed `xn--` label whose Punycode value passes 2^31 - 1, as `punycode.js` does, instead of a truncation or range error (`PUNY-usyzlrmo`).
 
 * Under the C locale (`LC_ALL=C`), `host_normalize()`, `validate_domain()`, the codecs and the predicates now read non-ASCII input as UTF-8, as other locales do, instead of returning `NA` or `FALSE` (`PUNY-slkxnbzu`).

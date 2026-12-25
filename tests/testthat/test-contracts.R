@@ -41,6 +41,15 @@ test_that("puny_* reject URL-shaped input across every guard branch", {
   expect_identical(puny_encode("münchen", strict = TRUE), "xn--mnchen-3ya")
 })
 
+test_that("the URL check takes only ASCII letters for a scheme", {
+  # A macOS UTF-8 locale calls the bytes of these letters alphabetic, so the
+  # answer used to depend on the locale there (#19).
+  x <- c("ú.com:80", "ек.com:80", "κ.gr:80")
+  expect_identical(puny_decode(x, strict = FALSE), x)
+  expect_false(anyNA(puny_encode(x, strict = FALSE)))
+  expect_error(puny_encode(x[[1]], strict = TRUE), "letters, numbers")
+})
+
 test_that("non-strict decode of a non-ACE Unicode label passes through", {
   # A non-ASCII label with no xn-- prefix has nothing to decode. In non-strict
   # mode the decoder still validates its UTF-8 (rejecting ill-formed bytes) and
