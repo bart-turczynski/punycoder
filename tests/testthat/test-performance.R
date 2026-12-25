@@ -24,10 +24,14 @@
 # `/bin/sh -c 'rm -f src/*.o; R CMD INSTALL .'` build -- never against these
 # numbers.
 
-# `system.time()` reports elapsed time in whole milliseconds, so any workload
-# that finishes faster than that reads as exactly 0. The short input of the
-# scaling test below is one: 4000 short ASCII hosts encode in well under a
-# millisecond on a release build, and read 0 on roughly half of all runs.
+# All timings here are processor time (`cpu_seconds()`), so that another job on
+# the machine, such as a second gate, does not count.
+#
+# `system.time()` reports it in whole milliseconds, and on Windows in steps of
+# about 16, so any workload that finishes faster reads as exactly 0. The short
+# input of the scaling test below is one: 4000 short ASCII hosts encode in well
+# under a millisecond on a release build, and read 0 on roughly half of all
+# runs.
 #
 # That matters because the estimator takes the *minimum* of several timings, so
 # one 0 reading is enough to drag the result to 0. An earlier version of this
@@ -38,10 +42,11 @@
 # rather than the honest ~1 it was written to check.
 #
 # So batch the call until the batch clears the timer's resolution, then divide
-# the batch count back out. Ten milliseconds keeps the quantization error under
-# 10%, far inside the 4x tolerance the scaling assertion allows.
-timer_resolution_floor <- 0.01
-max_batch <- 256L
+# the batch count back out. Fifty milliseconds keep the quantization error under
+# a third on Windows and 2% elsewhere, far inside the 4x tolerance the scaling
+# assertion allows.
+timer_resolution_floor <- 0.05
+max_batch <- 1024L
 
 benchmark_seconds <- function(fn, input, iterations = 5L) {
   # Warm up so lazy loading and first-touch allocation stay out of the timing.
@@ -51,7 +56,7 @@ benchmark_seconds <- function(fn, input, iterations = 5L) {
   repeat {
     timings <- vapply(
       seq_len(iterations),
-      function(i) system.time(for (b in seq_len(batch)) fn(input))[["elapsed"]],
+      function(i) cpu_seconds(for (b in seq_len(batch)) fn(input)),
       numeric(1)
     )
 
@@ -68,7 +73,7 @@ benchmark_seconds <- function(fn, input, iterations = 5L) {
     batch <- batch * 2L
   }
 
-  # Unreachable for any input these tests use -- 256 batches of a 4000-element
+  # Unreachable for any input these tests use -- 1024 batches of a 4000-element
   # vector is many seconds of work. If it ever does happen the workload is
   # genuinely below the timer's resolution, and the only honest answer is that
   # this machine cannot measure it. Skipping says so; a floored epsilon would
@@ -222,10 +227,9 @@ test_that("an over-long non-ASCII label is rejected in linear time", {
   expect_identical(encoder_calls(host_normalize(long)), 0)
   # The control: a label within the bounds is encoded, and the count sees it.
   expect_identical(encoder_calls(host_normalize(intToUtf8(cjk[1:10]))), 1)
-  # Three bounds stop this label before encoding: the host's 253, the
-  # label's 59 and the 1020-code-point A-label cap, so it stays at 0 calls
-  # until all three are gone. The 59 is pinned on its own in the last test
-  # below and the 1020 in the test before it; this pins the 253. Five labels
+  # Two bounds stop this label before encoding: the host's 253 and the
+  # label's 59, so it stays at 0 calls until both are gone. The 59 is pinned
+  # on its own in the last test below; this pins the 253. Five labels
   # of 59 code points each pass the label bound, and their 299 code points
   # fail the host bound, so none of the five is encoded.
   many <- paste(rep(intToUtf8(cjk[1:59]), 5L), collapse = ".")
@@ -239,8 +243,7 @@ test_that("an over-long non-ASCII label is rejected in linear time", {
   # it failed at -O0 against the old quadratic encoder and passes with a wide
   # margin now. Not a benchmark. Timed directly, before
   # the scaling check, so a skip there cannot drop it.
-  elapsed <- system.time(host_normalize(long))[["elapsed"]]
-  expect_lt(elapsed, 0.5)
+  expect_lt(cpu_seconds(host_normalize(long)), 0.5)
 
   # 16 copies of the 2,000-code-point host against one 32,000-code-point host:
   # the same number of characters on each side.
@@ -266,8 +269,7 @@ test_that("an over-long label is rejected in linear time, DNS check off", {
   expect_identical(relaxed(long), NA_character_)
 
   # Loose absolute bound, as above. Not a benchmark.
-  elapsed <- system.time(relaxed(long))[["elapsed"]]
-  expect_lt(elapsed, 0.5)
+  expect_lt(cpu_seconds(relaxed(long)), 0.5)
 
   expect_cost_per_char_stable(
     relaxed, short, long, copies = 16L, long_copies = 1L
@@ -288,11 +290,15 @@ test_that("the uncapped profile's worst decode stays bounded", {
   }
   worst <- paste0("xn--", strrep("a", 8189L), "-", strrep("a", 8190L))
   expect_identical(nchar(worst), 16384L)
-  expect_identical(uncapped(worst), NA_character_)
-
   # Loose absolute bound, as above. Not a benchmark.
-  elapsed <- system.time(uncapped(worst))[["elapsed"]]
-  expect_lt(elapsed, 0.5)
+  expect_lt(cpu_seconds(result <- uncapped(worst)), 0.5)
+  expect_identical(result, NA_character_)
+
+  # The same label past the ceiling, 20 times as long, is refused undecoded.
+  # Decoding it would cost 400 times as much. Loose absolute bound, as above.
+  over <- paste0("xn--", strrep("a", 163830L), "-", strrep("a", 163830L))
+  expect_lt(cpu_seconds(result <- uncapped(over)), 0.5)
+  expect_identical(result, NA_character_)
 
   # 64 such labels in one host, about 1 MB, cost 64 times one, not 4096.
   expect_cost_per_char_stable(

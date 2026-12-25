@@ -179,9 +179,8 @@ test_that("a long combining-mark run is reordered in bounded time", {
   marks <- rep(c("\u0301", "\u0316"), length.out = 2e5)
   host <- paste0("a", paste(marks, collapse = ""))
 
-  elapsed <- system.time(result <- host_normalize(host))[["elapsed"]]
+  expect_lt(cpu_seconds(result <- host_normalize(host)), 3)
   expect_identical(result, NA_character_) # far past the DNS length limit
-  expect_lt(elapsed, 3)
 
   # And the long path's output: with "x", which composes with neither mark,
   # 300 alternating marks come out as the 150 ccc-220 marks, then the 150

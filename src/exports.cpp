@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "punycoder_core.h"
+#include "punycoder_label.h"
 #include "punycoder_nfc.h"
 #include "punycoder_normalize.h"
 #include "punycoder_unicode_version.h"

@@ -206,6 +206,10 @@ stale `.o` files against the new header (ABI skew).
 **Consequences.** Header edits are a rebuild hazard, not a routine change. Keep
 new logic in the file that owns its concern rather than spreading it.
 
+**Amended 2026-12-25 (#20).** Four parts declare themselves in a header of their
+own: `punycoder_nfc.h`, `punycoder_normalize.h`, `punycoder_unicode_version.h`
+and, for `xn--` labels, `punycoder_label.h`.
+
 ---
 
 ## ADR-010 — Trailing FQDN root dot is permitted (documented profile divergence)
@@ -841,3 +845,41 @@ reads `profile` and `unicode_version` (contract section 7), and neither changes
 on the default path. The new column changes the shape of
 `normalization_profile_info()`'s data frame. `puny_encode()` keeps its
 1024-octet cap (PUNY-rsnffxky).
+
+---
+
+## ADR-020 — One owner for the `xn--` label rules, with the differences as options
+
+**Status:** Accepted (2026-12-25, #21)
+
+**Context.** The rules for reading and writing an `xn--` label existed twice, in
+the normalizer and in the domain layer behind `puny_encode()`, `puny_decode()`
+and `validate_domain()`. They drifted: on 2026-12-01 the same length cap had to
+be added to each on its own (PUNY-pcjmitrh, PUNY-rsnffxky), and #15 was a length
+rule that only one of them had right.
+
+**Decision.** `punycoder_label.cpp` holds each rule once: the length cap and the
+empty payload (`read_alabel()`), encoding back to the same label
+(`is_canonical_alabel()`), and refusing an over-long label before it is encoded
+and, after, one whose numbers a decoder would refuse (`write_alabel()`). Nothing
+else calls a codec. The two callers differ on purpose in four places, which a caller must
+state:
+
+| | `host_normalize()` | encode, decode, validate |
+|---|---|---|
+| `LabelRules::backend` | in-tree only (ADR-003) | libidn2 first, then in-tree |
+| `LabelRules::max_length` | 63 with `verify_dns_length`; else 1024, or 16384 with `cap_label_length = FALSE` (ADR-019) | 1024; 63 for what strict `validate_domain()` encodes |
+| `LabelRules::any_ascii`: ASCII beyond letters, digits, `-` and `_` | with `use_std3 = FALSE` | never |
+| calls `is_canonical_alabel()` | always | with `strict` only |
+
+**Consequences.** A new rule for `xn--` labels goes into that file and reaches
+both halves; a new difference between them needs an option and a row here. No
+answer changed. With `verify_dns_length` on, `host_normalize()` now refuses an
+A-label of 64 to 1024 octets before decoding it instead of after. The uncapped
+profile decodes back only what is over 1024 octets, not everything (ADR-019): a
+shorter label stays under 54 % of 2^31 - 1. Strict `validate_domain()` still
+refuses an `xn--` label over 63 octets itself, because it has a code of its own,
+`domain_label_too_long`. The check that
+a label encodes back stays with the caller and is no option of `read_alabel()`,
+because `host_normalize()` makes it last: the validity rules are cheaper and
+refuse most bad labels first.

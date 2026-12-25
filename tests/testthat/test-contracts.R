@@ -59,12 +59,9 @@ test_that("non-strict decode of a non-ACE Unicode label passes through", {
 })
 
 test_that("fallback decode rejects non-LDH A-label input (PUNY-ypjwnagl)", {
-  # A valid A-label is letter-digit-hyphen; literal (basic) code points that are
-  # not LDH -- '(' ')' ',' '%' etc. -- must be rejected, not decoded, so the
-  # in-tree fallback agrees with libidn2 rather than passing punctuation on.
-  # strict mode is rejected earlier by the domain layer's LDH check; non-strict
-  # reaches the fallback decoder, which now surfaces NA instead of a lenient
-  # best-effort string.
+  # The ASCII an A-label holds as it is must be letters, digits, hyphens or `_`
+  # (#21); '(' ')' ',' '%' etc. are refused, not passed on, as libidn2 does.
+  # Strict mode refuses them earlier, in the domain layer.
   non_ldh <- c(
     "xn--(o)-ge4ax01c3t74t",  # parentheses
     "xn--6,-r4e6182wo1ra",    # comma
@@ -75,10 +72,10 @@ test_that("fallback decode rejects non-LDH A-label input (PUNY-ypjwnagl)", {
   }
 })
 
-test_that("fallback decode rejects an empty Bootstring payload (rxvwqsou)", {
-  # "xn---" is the ACE prefix followed by a delimiter and an empty payload: it
-  # decodes to nothing and is not a valid A-label. Echoing it back would hide a
-  # failure from the caller, so non-strict returns NA and strict errors.
+test_that("the xn-- prefix and nothing but a hyphen is refused (rxvwqsou)", {
+  # With no letter before it the hyphen is no delimiter but a digit, and "-" is
+  # none (#29). Echoing the label back would hide a failure from the caller, so
+  # non-strict returns NA and strict errors.
   expect_strict_contract(puny_decode, "xn---", "^Error decoding domain:")
 })
 
@@ -94,14 +91,12 @@ test_that("the label cap is 1024 octets", {
 test_that("oversized labels are bounded in both strict and non-strict mode", {
   # A crafted xn-- label far beyond the 63-octet DNS limit must not drive the
   # O(n^2) reference decoder into a quadratic-time / unbounded-allocation DoS.
-  # The length cap fires regardless of the strict flag.
-  oversized <- paste0("xn--", strrep("a", 5e5))
+  # The length cap fires regardless of the strict flag. Each digit after the
+  # last hyphen inserts before nearly all the letters: seconds of decoding.
+  oversized <- paste0("xn--", strrep("a", 2.5e5), "-", strrep("a", 2.5e5))
 
-  elapsed <- system.time(
-    result <- puny_decode(oversized, strict = FALSE)
-  )[["elapsed"]]
+  expect_lt(cpu_seconds(result <- puny_decode(oversized, strict = FALSE)), 1)
   expect_true(is.na(result))
-  expect_lt(elapsed, 1)
 
   expect_error(
     puny_decode(oversized, strict = TRUE),
@@ -139,8 +134,8 @@ test_that("puny_encode() caps its A-labels at the decoder's 1024 octets", {
     puny_encode, paste0("a.", over_cap), "exceeds maximum supported length"
   )
 
-  # Strict decode also encodes a non-ASCII label, as a check, but emits the
-  # U-label, so the cap does not apply: both modes pass it through unchanged.
+  # Decode gives a non-ASCII label back as it is, so the cap on the encoded form
+  # does not apply: both modes pass it through unchanged.
   for (strict in c(TRUE, FALSE)) {
     expect_identical(puny_decode(over_cap, strict = strict), over_cap)
   }
@@ -153,6 +148,22 @@ test_that("puny_encode() caps its A-labels at the decoder's 1024 octets", {
     puny_encode, spread, "exceeds maximum supported length"
   )
 })
+
+# Runs `code` with LC_CTYPE set to the first of `locales` this system has, and
+# restores the caller's LC_CTYPE afterwards. `code` is a promise, so it is
+# evaluated inside, after the switch.
+with_ctype <- function(locales, code) {
+  old <- Sys.getlocale("LC_CTYPE")
+  on.exit(Sys.setlocale("LC_CTYPE", old), add = TRUE)
+  for (locale in locales) {
+    if (nzchar(suppressWarnings(Sys.setlocale("LC_CTYPE", locale)))) {
+      return(force(code))
+    }
+  }
+  skip(paste("no locale of", toString(locales)))
+}
+with_c_ctype <- function(code) with_ctype("C", code)
+with_utf8_ctype <- function(code) with_ctype(c("C.UTF-8", "en_US.UTF-8"), code)
 
 test_that("predicates answer FALSE for ill-formed UTF-8 (PUNY-cewysjxi)", {
   # The predicates promise a strictly logical answer, so malformed input is
@@ -177,28 +188,14 @@ test_that("predicates answer FALSE for ill-formed UTF-8 (PUNY-cewysjxi)", {
 
   # The third row of the issue's table: bytes with no encoding mark at all. In a
   # UTF-8 locale enc2utf8() cannot repair these either, so they are FALSE too.
+  # In a Latin-1 or a Cyrillic one they are text.
   unmarked <- rawToChar(as.raw(c(0x63, 0x61, 0x66, 0xE9)))
-  expect_false(is_punycode(unmarked))
-  expect_false(is_idn(unmarked))
-  expect_silent(is_idn(unmarked))
+  with_utf8_ctype({
+    expect_false(is_punycode(unmarked))
+    expect_false(is_idn(unmarked))
+    expect_silent(is_idn(unmarked))
+  })
 })
-
-# Runs `code` with LC_CTYPE = "C", the native charset that cannot hold non-ASCII
-# text, and restores the caller's LC_CTYPE afterwards. `code` is a promise, so
-# it is evaluated inside, after the switch.
-with_c_ctype <- function(code) {
-  old <- Sys.getlocale("LC_CTYPE")
-  if (!nzchar(suppressWarnings(Sys.setlocale("LC_CTYPE", "C")))) {
-    skip("cannot switch LC_CTYPE to C")
-  }
-  on.exit(Sys.setlocale("LC_CTYPE", old), add = TRUE)
-  # Windows' C locale is a code page, not ASCII: the case under test is the
-  # ASCII-only charset of the C locale on Unix.
-  if (!.native_is_ascii()) {
-    skip("the C locale's charset is not ASCII here")
-  }
-  force(code)
-}
 
 test_that("unmarked UTF-8 input is read as UTF-8 under the C locale", {
   # Under LC_ALL=C, R leaves "\u00fc"-style text as valid UTF-8 bytes with no
@@ -230,6 +227,128 @@ test_that("unmarked UTF-8 input is read as UTF-8 under the C locale", {
     expect_identical(host_normalize(unmarked), NA_character_)
     expect_identical(host_normalize(unmarked, use_std3 = FALSE), NA_character_)
     expect_error(puny_encode(ill_xn), "Invalid UTF-8")
+  })
+})
+
+# Every byte above 7f alone between ASCII is no UTF-8, so these are no hosts.
+stray_hosts <- vapply(0x80:0xFF, function(byte) {
+  rawToChar(as.raw(c(0x61, byte, 0x62, 0x2E, 0x63)))
+}, "")
+
+test_that("no stray byte turns a host into another one", {
+  # Where Windows' charset is ASCII, R drops the top bit of such a byte: "espa",
+  # c3, b1, "a.com" was read as "espac1a.com", and the byte 80 stopped the call
+  # with "embedded nul in string" (#26). Other systems cannot show it.
+  hosts <- c(
+    rawToChar(as.raw(c(0x65, 0x73, 0x70, 0x61, 0xC3, 0xB1, 0x61, 0x2E, 0x63))),
+    rawToChar(as.raw(c(0xC3, 0x80, 0x61, 0x2E, 0x63))),
+    stray_hosts,
+    # Marked text needs no guess and is translated as anywhere.
+    latin1_bytes(0x65, 0x73, 0x70, 0x61, 0xF1, 0x61, 0x2E, 0x63)
+  )
+  stray <- rep(NA, 128)
+  alabels <- c("xn--espaa-rta.c", "xn--a-xda.c", stray, "xn--espaa-rta.c")
+  valid <- !is.na(alabels)
+  check <- function() {
+    expect_identical(
+      host_normalize(hosts, use_std3 = FALSE),
+      replace(alabels, 2, "xn--a-rfa.c")
+    )
+    expect_identical(puny_encode(hosts, strict = FALSE), alabels)
+    expect_identical(
+      puny_decode(hosts, strict = FALSE),
+      c("espa\u00f1a.c", "\u00c0a.c", stray, "espa\u00f1a.c")
+    )
+    expect_identical(validate_domain(hosts, strict = FALSE)$valid, valid)
+    expect_identical(is_idn(hosts), valid)
+    expect_false(any(is_punycode(paste0("xn--a.", stray_hosts))))
+  }
+  with_utf8_ctype(check())
+  with_c_ctype(check())
+  if (.Platform$OS.type == "windows") {
+    # ASCII too, under another name.
+    with_ctype("English_United States.20127", check())
+  }
+})
+
+test_that("unmarked text in the session's own charset is translated from it", {
+  # Neither this charset nor the Japanese one below has U+00E9, for which both
+  # were once taken for ASCII on Linux and macOS, and such text gave NA (#26).
+  cyrillic <- rawToChar(as.raw(c(0xEF, 0xF0, 0xE8, 0xEC, 0xE5, 0xF0)))
+  with_ctype(c("ru_RU.CP1251", "ru_RU.cp1251", "Russian_Russia.1251"), {
+    expect_identical(host_normalize(cyrillic), "xn--e1afmkfd")
+    expect_identical(puny_encode(cyrillic), "xn--e1afmkfd")
+    expect_true(is_idn(cyrillic))
+    # The two letters of c3 a9 here, not the one they are in UTF-8.
+    both <- rawToChar(as.raw(c(0xC3, 0xA9, 0x2E, 0x63)))
+    expect_identical(host_normalize(both), "xn--gba52p.c")
+  })
+})
+
+test_that("unmarked text in a Latin-1 session is read as Windows-1252", {
+  # As R reads it: the byte 9a is U+0161 there and a control character in
+  # ISO 8859-1. Windows-1252 has no character for the byte 81.
+  latin1 <- vapply(c(0xE9, 0x9A, 0x81), function(byte) {
+    rawToChar(as.raw(c(0x61, byte)))
+  }, "")
+  with_ctype(c("en_US.ISO8859-1", "English_United States.1252"), {
+    expect_identical(
+      host_normalize(latin1, use_std3 = FALSE), c("xn--a-bga", "xn--a-5ma", NA)
+    )
+    expect_identical(
+      puny_decode(latin1, strict = FALSE), c("a\u00e9", "a\u0161", NA)
+    )
+    expect_identical(is_idn(latin1), c(TRUE, TRUE, FALSE))
+  })
+})
+
+test_that("a byte that Latin-1 text cannot hold is refused", {
+  # R reads such text as Windows-1252, which has no character for five bytes,
+  # and wrote them as escape text: "a<81>.c" (#30). The last name is an A with
+  # acute if its two bytes are taken for UTF-8.
+  undefined <- c(0x81, 0x8D, 0x8F, 0x90, 0x9D)
+  bad <- c(
+    vapply(undefined, function(b) latin1_bytes(0x61, b, 0x2E, 0x63), ""),
+    latin1_bytes(0xC3, 0x81, 0x2E, 0x63)
+  )
+  none <- rep(NA, 7)
+  refused <- c(rep("invalid_utf8_sequence", 5), "invalid_utf8_continuation")
+  check <- function(hosts) {
+    expect_identical(
+      host_normalize(hosts, use_std3 = FALSE), c("xn--a-bga47a.c", none)
+    )
+    suppressWarnings({
+      encoded <- puny_encode(hosts, strict = FALSE)
+      decoded <- puny_decode(hosts, strict = FALSE)
+      valid <- validate_domain(hosts, strict = FALSE)
+    })
+    expect_identical(encoded, c("xn--a-bga47a.c", none))
+    expect_identical(decoded, c("a\u00e9\u0161.c", none))
+    expect_identical(valid$valid, c(TRUE, rep(FALSE, 7)))
+    expect_identical(unlist(valid$error_codes), c(refused, "domain_na"))
+    expect_identical(valid$domains[-1], hosts[-1])
+    expect_identical(is_idn(hosts), c(TRUE, rep(FALSE, 7)))
+    for (host in hosts[2:7]) {
+      expect_error(puny_encode(host, strict = TRUE), "Invalid UTF-8")
+      expect_error(puny_decode(host, strict = TRUE), "Invalid UTF-8")
+    }
+  }
+  marked <- c(latin1_bytes(0x61, 0xE9, 0x9A, 0x2E, 0x63), bad, NA)
+  check(marked)
+  with_ctype(c("en_US.ISO8859-1", "English_United States.1252"), {
+    check(marked)
+    check(`Encoding<-`(marked, "unknown"))
+  })
+  expect_false(
+    is_punycode(latin1_bytes(0x78, 0x6E, 0x2D, 0x2D, 0x61, 0x81, 0x2E, 0x63))
+  )
+})
+
+test_that("unmarked text in a charset of two-byte characters is translated", {
+  japanese <- rawToChar(as.raw(c(0x93, 0xFA, 0x96, 0x7B)))
+  with_ctype(c("ja_JP.SHIFT_JIS", "ja_JP.SJIS", "Japanese_Japan.932"), {
+    expect_identical(host_normalize(japanese), "xn--wgv71a")
+    expect_true(is_idn(japanese))
   })
 })
 

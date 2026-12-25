@@ -1,4 +1,4 @@
-#include "punycoder_core.h"
+#include "punycoder_label.h"
 
 #include <algorithm>
 #include <cctype>
@@ -25,27 +25,25 @@ constexpr char kDelimiter = '-';
 // reach the bound with a valid result; host_normalize(cap_label_length =
 // FALSE)'s can (PUNY-usyzlrmo): without it, "a" x 10661 then U+3134A encoded
 // to an A-label browsers reject. The encoder bounds each delta, the decoder
-// i = oldi + delta, so the normalizer decodes such output back to check it.
+// i = oldi + delta, so write_alabel() decodes such output back to check it.
 constexpr uint64_t kMaxPunycodeInt = 0x7FFFFFFF;
 
-inline uint64_t checked_add_u64(uint64_t a, uint64_t b) {
+// Both leave `a` as it was and return false where the result passes the bound.
+inline bool add_bounded(uint64_t& a, uint64_t b) {
     if (b > kMaxPunycodeInt || a > kMaxPunycodeInt - b) {
-        throw_error(ErrorCode::punycode_overflow);
+        return false;
     }
-    return a + b;
+    a += b;
+    return true;
 }
 
-inline uint64_t checked_mul_u64(uint64_t a, uint64_t b) {
+inline bool multiply_bounded(uint64_t& a, uint64_t b) {
     if (b != 0 && a > kMaxPunycodeInt / b) {
-        throw_error(ErrorCode::punycode_overflow);
+        return false;
     }
-    return a * b;
+    a *= b;
+    return true;
 }
-
-struct EncodingInput {
-    std::vector<uint32_t> codepoints;
-    bool needs_encoding;
-};
 
 inline uint32_t compute_threshold(uint32_t k, uint32_t bias) {
     if (k <= bias) {
@@ -70,14 +68,10 @@ int decode_digit(char c) {
     return -1;
 }
 
+// `digit` is below kBase: the last one is below its threshold, and every other is
+// t + a remainder of kBase - t.
 char encode_digit(uint32_t digit) {
-    if (digit < 26) {
-        return static_cast<char>('a' + digit);
-    }
-    if (digit < 36) {
-        return static_cast<char>('0' + (digit - 26));
-    }
-    throw_error(ErrorCode::invalid_punycode_digit);  // # nocov (digit is always < 36)
+    return static_cast<char>(digit < 26 ? 'a' + digit : '0' + (digit - 26));
 }
 
 uint32_t adapt(uint64_t delta, uint64_t numpoints, bool first_time) {
@@ -142,26 +136,12 @@ private:
     std::vector<size_t> tree_;
 };
 
-EncodingInput prepare_encode_input(const std::string& label) {
-    if (label.empty()) {
-        throw_error(ErrorCode::empty_domain_label);  // # nocov (domain layer rejects empty labels first)
-    }
-
-    if (!has_non_ascii(label)) {
-        return {{}, false};
-    }
-
-    std::vector<uint32_t> codepoints = utf8_to_codepoints(label);
-    return {std::move(codepoints), true};
-}
-
-// Calls to punycode_encode_label_fallback() in this process, for the tests
-// that prove a label is rejected before it is encoded (PUNY-vfmujwzc). The
-// encoder is O(n log n) since PUNY-yndiwtxb, so a timing can no longer tell an
-// early rejection from a full encode whose output is then discarded. Plain,
-// not atomic: R calls in on one thread. Readers take a difference, so the
-// starting value does not matter. It counts entries to this fallback encoder
-// (ASCII labels that return early included), not libidn2 encodes.
+// Calls to punycode_encode() in this process, for the tests that prove a label
+// is rejected before it is encoded (PUNY-vfmujwzc). The encoder is O(n log n)
+// since PUNY-yndiwtxb, so a timing can no longer tell an early rejection from
+// a full encode whose output is then discarded. Plain, not atomic: R calls in
+// on one thread. Readers take a difference, so the starting value does not
+// matter. It does not count libidn2 encodes.
 std::size_t encode_calls = 0;
 
 }  // namespace
@@ -171,7 +151,7 @@ std::size_t punycode_encode_call_count() noexcept {
 }
 
 bool starts_with_xn_prefix(const std::string& label) {
-    if (label.size() < 4) {
+    if (label.size() < kAcePrefixLength) {
         return false;
     }
 
@@ -180,15 +160,8 @@ bool starts_with_xn_prefix(const std::string& label) {
            label[2] == '-' && label[3] == '-';
 }
 
-std::string punycode_encode_label_fallback(const std::string& label) {
+Encoded punycode_encode(const std::vector<uint32_t>& codepoints) {
     ++encode_calls;
-    EncodingInput input = prepare_encode_input(label);
-
-    if (!input.needs_encoding) {
-        return label;
-    }
-
-    const std::vector<uint32_t>& codepoints = input.codepoints;
     std::string output = "xn--";
     output.reserve(codepoints.size() + 8);
     size_t basic_count = 0;
@@ -240,16 +213,19 @@ std::string punycode_encode_label_fallback(const std::string& label) {
 
         // delta accumulates the distance between successive insertion
         // points, scaled by (handled + 1).
-        uint64_t span = checked_mul_u64(
-            static_cast<uint64_t>(m - n), static_cast<uint64_t>(handled) + 1
-        );
-        delta = checked_add_u64(delta, span);
+        uint64_t span = m - n;
+        if (!multiply_bounded(span, static_cast<uint64_t>(handled) + 1) ||
+            !add_bounded(delta, span)) {
+            return ErrorCode::punycode_overflow;
+        }
         n = m;
 
         size_t scan_from = 0;  // first position not yet passed in this pass
         for (size_t i = next; i < group_end; ++i) {
             size_t pos = pending[i];
-            delta = checked_add_u64(delta, handled_at.count_between(scan_from, pos));
+            if (!add_bounded(delta, handled_at.count_between(scan_from, pos))) {
+                return ErrorCode::punycode_overflow;
+            }
             scan_from = pos + 1;
 
             uint64_t q = delta;
@@ -271,80 +247,64 @@ std::string punycode_encode_label_fallback(const std::string& label) {
             ++handled;
         }
 
-        // The rest of the pass, after the last occurrence of m.
-        delta = checked_add_u64(
-            delta, handled_at.count_between(scan_from, codepoints.size())
-        );
+        // The rest of the pass, after the last occurrence of m, and the RFC's
+        // own step to the next one.
+        if (!add_bounded(
+                delta, handled_at.count_between(scan_from, codepoints.size()) + 1)) {
+            return ErrorCode::punycode_overflow;
+        }
         // m is handled from the next pass on: it counts as < n there.
         for (size_t i = next; i < group_end; ++i) {
             handled_at.mark(pending[i]);
         }
         next = group_end;
-
-        delta = checked_add_u64(delta, 1);
         ++n;
     }
 
     return output;
 }
 
-std::string punycode_decode_label_fallback(const std::string& label,
-                                           bool require_ldh_basic,
-                                           size_t max_length) {
-    if (!starts_with_xn_prefix(label)) {
-        return label;  // # nocov (decode is only dispatched for xn-- labels)
-    }
-
-    // Self-protection for the O(n^2) insert loop below: refuse oversized input
-    // regardless of caller, so a crafted label can never drive quadratic time
-    // or unbounded allocation. The domain layer caps this earlier, but the
-    // reference decoder must not rely on that for callers that reach it
-    // directly: under verify_dns_length = FALSE, host_normalize() decodes
-    // xn-- labels with no other length cap (PUNY-pcjmitrh), and backend
-    // parity comparisons call it too. max_length exceeds kMaxLabelLength only
-    // for host_normalize(cap_label_length = FALSE), and never exceeds
-    // kMaxUncappedLabelLength, the bound measured for this loop (PUNY-usyzlrmo).
-    if (label.size() > max_length) {
-        throw_error(ErrorCode::label_length_limit);
-    }
-
-    constexpr size_t payload_start = 4;
-    if (label.size() == payload_start) {
-        throw_error(ErrorCode::invalid_punycode_label);
-    }
-
+// The insert loop below is O(n^2), so the caller bounds the label: read_alabel()
+// does, at LabelRules::max_length. It also refuses the empty payload.
+Decoded punycode_decode(const std::string& label, bool any_ascii) {
+    constexpr size_t payload_start = kAcePrefixLength;
     std::vector<uint32_t> output;
     output.reserve(label.size() - payload_start);
     size_t pos = label.find_last_of(kDelimiter);
     size_t index = payload_start;
 
-    if (pos != std::string::npos && pos >= payload_start) {
+    // A hyphen with nothing before it is no delimiter but a digit, and a bad
+    // one: "xn---a" is refused (RFC 3492 section 6.2, #29).
+    if (pos != std::string::npos && pos > payload_start) {
         for (size_t j = payload_start; j < pos; ++j) {
             unsigned char c = static_cast<unsigned char>(label[j]);
-            // A valid A-label is letter-digit-hyphen, so its literal (basic)
-            // code points must be LDH. libidn2 enforces this; the in-tree
-            // fallback matches it (PUNY-ypjwnagl) rather than passing
-            // punctuation such as '(' ')' ',' '%' through. The Bootstring
+            // The literal (basic) code points may be letters, digits, hyphens
+            // and "_", as in libidn2: other punctuation such as '(' ')' ','
+            // '%' is refused rather than passed through (PUNY-ypjwnagl). A
+            // valid A-label has no "_" either, but DNS names do ("_dmarc"),
+            // and callers that hold names to the host rules refuse it
+            // themselves: the domain layer under `strict` before decoding,
+            // host_normalize() under UseSTD3ASCIIRules after. The Bootstring
             // payload after the delimiter is already constrained to a-z0-9 by
             // decode_digit().
             //
-            // host_normalize(use_std3 = FALSE) clears require_ldh_basic: with
+            // host_normalize(use_std3 = FALSE) sets any_ascii: with
             // UseSTD3ASCIIRules off, UTS #46 admits other ASCII in a label, so
             // the basic part may hold it too (PUNY-nqbqcgow).
             //
-            // The >= 0x80 guard is always on, whatever require_ldh_basic says:
-            // basic code points are ASCII by definition (RFC 3492 section 5).
-            // It is defense in depth for C++ callers. From R it is unreachable
-            // as a distinct outcome: with the flag set the LDH test rejects the
-            // byte anyway, and with it clear finalize_label's re-encode compare
-            // rejects any A-label that is not pure ASCII.
+            // The >= 0x80 guard is always on, whatever any_ascii says: basic
+            // code points are ASCII by definition (RFC 3492 section 5). It is
+            // defense in depth for C++ callers. From R it is unreachable as a
+            // distinct outcome: without any_ascii the test below rejects the
+            // byte anyway, and with it is_canonical_alabel() rejects any
+            // A-label that is not pure ASCII.
             if (c >= 0x80) {
-                throw_error(ErrorCode::invalid_basic_code_point);
+                return ErrorCode::invalid_basic_code_point;
             }
-            bool ldh = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                       (c >= '0' && c <= '9') || c == '-';
-            if (require_ldh_basic && !ldh) {
-                throw_error(ErrorCode::invalid_basic_code_point);
+            bool allowed = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                           (c >= '0' && c <= '9') || c == '-' || c == '_';
+            if (!any_ascii && !allowed) {
+                return ErrorCode::invalid_basic_code_point;
             }
             output.push_back(static_cast<uint32_t>(c));
         }
@@ -361,24 +321,29 @@ std::string punycode_decode_label_fallback(const std::string& label,
 
         for (uint32_t k = kBase;; k += kBase) {
             if (index >= label.size()) {
-                throw_error(ErrorCode::truncated_punycode_input);
+                return ErrorCode::truncated_punycode_input;
             }
 
             int digit = decode_digit(label[index++]);
             if (digit < 0) {
-                throw_error(ErrorCode::invalid_punycode_digit);
+                return ErrorCode::invalid_punycode_digit;
             }
 
             // RFC 3492 §6.2 "Decoding procedure" — i accumulates a generalized
             // variable-length integer; w is its place value.
-            i = checked_add_u64(i, checked_mul_u64(static_cast<uint64_t>(digit), w));
+            uint64_t step = static_cast<uint64_t>(digit);
+            if (!multiply_bounded(step, w) || !add_bounded(i, step)) {
+                return ErrorCode::punycode_overflow;
+            }
             uint32_t t = compute_threshold(k, bias);
 
             if (static_cast<uint32_t>(digit) < t) {
                 break;
             }
 
-            w = checked_mul_u64(w, static_cast<uint64_t>(kBase - t));
+            if (!multiply_bounded(w, static_cast<uint64_t>(kBase - t))) {
+                return ErrorCode::punycode_overflow;
+            }
         }
 
         uint64_t out_len = output.size() + 1;
@@ -387,28 +352,20 @@ std::string punycode_decode_label_fallback(const std::string& label,
         // n is uint32; check the destination range before narrowing.
         uint64_t increment = i / out_len;
         if (increment > std::numeric_limits<uint32_t>::max() - n) {
-            throw_error(ErrorCode::punycode_overflow);  // # nocov (n overflow guard)
+            return ErrorCode::punycode_overflow;  // # nocov (n overflow guard)
         }
         n += static_cast<uint32_t>(increment);
         i %= out_len;
 
         if (!is_valid_unicode_scalar(n)) {
-            throw_error(ErrorCode::decoded_code_point_out_of_range);
+            return ErrorCode::decoded_code_point_out_of_range;
         }
 
         output.insert(output.begin() + static_cast<std::ptrdiff_t>(i), n);
         ++i;
     }
 
-    // An A-label that yields no code points -- e.g. "xn---", an ACE prefix
-    // followed by an empty Bootstring payload -- is not a decodable label.
-    // libidn2 rejects it; the fallback must too (PUNY-rxvwqsou) rather than
-    // echoing the input back and hiding the failure from the caller.
-    if (output.empty()) {
-        throw_error(ErrorCode::invalid_punycode_label);
-    }
-
-    return codepoints_to_utf8(output);
+    return output;
 }
 
 }  // namespace punycoder

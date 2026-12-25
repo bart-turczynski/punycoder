@@ -98,6 +98,10 @@ test_that("backend info exposes availability and selected backend", {
   expect_type(info$automatic, "character")
   expect_type(info$has_libidn2, "logical")
   expect_length(info$has_libidn2, 1)
+  # What normalization_profile_info() documents as its `backend`.
+  expect_identical(
+    info$automatic, if (info$has_libidn2) "libidn2+fallback" else "fallback"
+  )
 })
 
 test_that("backend comparison propagates NA inputs as NA", {
@@ -182,6 +186,113 @@ test_that("fallback and libidn2 agree to reject malformed domains", {
   d <- backend_decisions(parity_reject_domains, "encode_domain")
   skip_if(!d$available, "libidn2 backend is not available")
   expect_identical(d$fb_reject, d$li_reject)
+  expect_true(all(d$fb_reject))
+})
+
+test_that("no build decodes to what is not a Unicode character", {
+  # "a" and then U+D800, U+DBFF, U+DC00, U+DFFF, U+110000 or U+7FFFFF, and a
+  # number past 2^31 - 1. UTF-8 cannot hold any of them (RFC 3629 section 3).
+  # libidn2 refuses all but the low surrogates, U+DC00 to U+DFFF (#27).
+  refused <- c(
+    "xn--a-rc4g", "xn--a-7z5g", "xn--a-9z5g", "xn--a-qo7g",
+    "xn--a-j023p", "xn--a-yq908k", "xn--a-99999999"
+  )
+  # The neighbors: U+D7FF, U+E000 and U+10FFFF.
+  accepted <- c("xn--a-pc4g", "xn--a-so7g", "xn--a-h023p")
+  decoded <- c("a\ud7ff", "a\ue000", "a\U{10ffff}")
+
+  for (strict in c(TRUE, FALSE)) {
+    d <- backend_decisions(refused, "decode_domain", strict)
+    expect_identical(d$fb_out, rep(NA_character_, 7))
+    expect_identical(d$li_out, rep(NA_character_, 7))
+    valid <- validate_domain(c(refused, accepted), strict = strict)$valid
+    expect_identical(valid, rep(c(FALSE, TRUE), c(7, 3)))
+    expect_identical(puny_decode(accepted, strict = strict), decoded)
+  }
+  for (label in refused[1:6]) {
+    expect_strict_contract(puny_decode, label, "code point out of range")
+  }
+  expect_strict_contract(puny_decode, refused[[7]], "Punycode overflow")
+  expect_identical(host_normalize(refused), rep(NA_character_, 7))
+})
+
+# Every ASCII character but the full stop, which would end the label.
+ascii_characters <- rawToChar(as.raw(c(1:45, 47:127)), multiple = TRUE)
+
+test_that("beside non-ASCII, only letters, digits, - and _ are decoded", {
+  # Each label is "a", the character and U+00E9. Without `strict`, puny_encode()
+  # makes such labels, and "_" is in real DNS names; in 1.3.0 only libidn2 took
+  # it back.
+  labels <- paste0("xn--a", ascii_characters, "-cja")
+  decoded <- paste0("a", ascii_characters, "\u00e9")
+  decoded[!grepl("[A-Za-z0-9_-]", ascii_characters)] <- NA
+
+  expect_identical(puny_decode(labels, strict = FALSE), decoded)
+  expect_identical(
+    validate_domain(labels, strict = FALSE)$valid, !is.na(decoded)
+  )
+  d <- backend_decisions(labels, "decode_domain", strict = FALSE)
+  expect_identical(d$fb_out, decoded)
+  if (d$available) {
+    expect_identical(d$li_out, decoded)
+  }
+
+  # The rules for host names refuse "_" as before.
+  expect_error(puny_decode("xn--a_-cja", strict = TRUE), "ASCII domain labels")
+  expect_false(validate_domain("xn--a_-cja", strict = TRUE)$valid)
+  expect_identical(host_normalize("xn--a_-cja"), NA_character_)
+})
+
+test_that("a name with an underscore decodes again when not strict", {
+  names <- c(
+    "foo_\u00e9.com", "Foo_\u00c9_bar.com", "_\u00e9.test", "_a.\u00fc_"
+  )
+  encoded <- c(
+    "xn--foo_-epa.com", "xn--Foo__bar-5sa.com", "xn--_-bga.test", "_a.xn--_-dha"
+  )
+  expect_identical(puny_encode(names, strict = FALSE), encoded)
+  expect_identical(puny_decode(encoded, strict = FALSE), names)
+  expect_error(puny_encode(names[[1]], strict = TRUE), "ASCII domain labels")
+})
+
+test_that("no build reads anything but letters and 0-9 as a Punycode digit", {
+  # The first digit is the character's value v, and "a", 0, ends the number: so
+  # U+0080 + v (RFC 3492 sections 5 and 6.2). "a" itself ends the first number
+  # and leaves a second one. libidn2 reads "_" as "a" (#28). A hyphen with
+  # nothing before it is no delimiter, and so a bad digit too (#29).
+  labels <- paste0("xn--", ascii_characters, "a")
+  value <- (match(ascii_characters, c(letters, 0:9, LETTERS)) - 1L) %% 36L
+  decoded <- vapply(value, function(v) {
+    intToUtf8(c(if (identical(v, 0L)) 0x80, 0x80 + v))
+  }, "")
+
+  expect_identical(puny_decode(labels, strict = FALSE), decoded)
+  expect_identical(
+    validate_domain(labels, strict = FALSE)$valid, !is.na(decoded)
+  )
+  d <- backend_decisions(labels, "decode_domain", strict = FALSE)
+  expect_identical(d$fb_out, decoded)
+  if (d$available) {
+    expect_identical(d$li_out, decoded)
+  }
+
+  # Later in the number, after basic characters, and as the only digit.
+  for (label in c("xn--bcher-kv_", "xn--foo_bar", "xn--a_-_ja", "xn--_")) {
+    expect_strict_contract(puny_decode, label, "^Error decoding domain:")
+  }
+})
+
+test_that("a hyphen before the last one is an ordinary character", {
+  names <- c("-\u00e9", "--\u00e9", "a-\u00e9", "\u00e9-")
+  encoded <- c("xn----bga", "xn-----cja", "xn--a--cja", "xn----9fa")
+  expect_identical(puny_encode(names, strict = FALSE), encoded)
+  expect_identical(puny_decode(encoded, strict = FALSE), names)
+  # No digits after the delimiter: nothing non-ASCII, so no A-label, but
+  # without `strict` it decodes.
+  expect_identical(
+    puny_decode(c("xn--a-", "xn----"), strict = FALSE), c("a", "-")
+  )
+  d <- backend_decisions(c("xn---a", "xn---"), "decode_domain", strict = FALSE)
   expect_true(all(d$fb_reject))
 })
 

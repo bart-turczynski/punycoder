@@ -20,7 +20,7 @@
 
 * `host_normalize(verify_dns_length = FALSE, cap_label_length = FALSE)` converts A-labels up to 16384 octets instead of 1024, for WHATWG-style callers; the default is unchanged (`PUNY-usyzlrmo`).
 
-* `normalization_profile_info()` gains a `label_length_cap` column, the longest A-label the profile reads or writes (`PUNY-usyzlrmo`).
+* `normalization_profile_info()` gains a `label_length_cap` column, the longest A-label read or written where no DNS limit applies (`PUNY-usyzlrmo`).
 
 ## Bug fixes
 
@@ -28,9 +28,21 @@
 
 * `puny_encode()` and `puny_decode()` recognize URL-shaped input alike in every locale; on macOS, whether `ú.com:80` was refused depended on it (#19).
 
+* With libidn2 and `strict = FALSE`, `puny_encode()`, `puny_decode()` and `validate_domain()` refuse an `xn--` label for a surrogate; 1.3.0 decoded it to ill-formed UTF-8 (RFC 3629 §3, #27).
+
+* Under `strict = FALSE`, `puny_encode()`, `puny_decode()` and `validate_domain()` accept `_` in an `xn--` label (`xn--foo_-epa`) on every build; 1.3.0 did only with libidn2 (#21).
+
+* With libidn2 and `strict = FALSE`, `puny_encode()`, `puny_decode()` and `validate_domain()` refuse `_` among the Punycode digits; 1.3.0 read it as `a` (RFC 3492 §5, #28).
+
+* Under `strict = FALSE`, `puny_encode()`, `puny_decode()` and `validate_domain()` refuse a label whose only hyphen is straight after the prefix; 1.3.0 read `xn---a` as `xn--a` (RFC 3492 §6.2, #29).
+
 * `validate_domain()` and `puny_decode()` report `punycode_overflow` for a malformed `xn--` label whose Punycode value passes 2^31 - 1, as `punycode.js` does, instead of a truncation or range error (`PUNY-usyzlrmo`).
 
 * Under the C locale (`LC_ALL=C`), `host_normalize()`, `validate_domain()`, the codecs and the predicates now read non-ASCII input as UTF-8, as other locales do, instead of returning `NA` or `FALSE` (`PUNY-slkxnbzu`).
+
+* On Windows under the C locale, no host is read as another one any more: 1.3.0 read `españa.com` as `espaC1a.com`, in every function (#26).
+
+* Text marked `latin1` with a byte that stands for no character is refused; 1.3.0 read `a\x81.com` as `a<81>.com`, or on Windows as `a\u0081.com` (#30).
 
 * punycoder installs again with libidn2 older than 2.3.5 (Ubuntu 20.04 and 22.04, Debian 12), using its in-tree backend (`SEOR-wxelnnmt`).
 

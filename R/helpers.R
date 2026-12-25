@@ -93,15 +93,15 @@
 #' deliberate design choice, is why the predicates used to disagree.
 #'
 #' Both steps are load-bearing, and neither works alone. The first is
-#' `.as_utf8()`, which is `enc2utf8()` outside an ASCII-only locale (see its
-#' C-locale exception). `enc2utf8()` is a
-#' no-op on bytes already *marked* UTF-8, so it cannot detect ill-formed input;
-#' `validUTF8()` inspects raw bytes, so on its own it would reject a perfectly
-#' good string merely *marked* `latin1` (whose bytes are not UTF-8 but which R
-#' transcodes before matching). Transcoding first and testing the result gets
-#' both: `latin1` input is judged on what it means, UTF-8-marked garbage on
-#' what it is. This also matches the boundary discipline of
-#' `.call_with_validation()`, which likewise transcodes before dispatching.
+#' `.as_utf8()`, which is `enc2utf8()` except for bytes that are no text.
+#' `enc2utf8()` is a no-op on bytes already *marked* UTF-8, so it cannot detect
+#' ill-formed input; `validUTF8()` inspects raw bytes, so on its own it would
+#' reject a perfectly good string merely *marked* `latin1` (whose bytes are not
+#' UTF-8 but which R transcodes before matching). Transcoding first and testing
+#' the result gets both: `latin1` input is judged on what it means,
+#' UTF-8-marked garbage on what it is. This also matches the boundary
+#' discipline of `.call_with_validation()`, which likewise transcodes before
+#' dispatching.
 #'
 #' `NA_character_` is well-formed as far as `validUTF8()` is concerned, so it
 #' reaches `grepl()` and yields `FALSE`, unchanged from previous releases.
@@ -119,45 +119,95 @@
   out
 }
 
-#' Whether the native charset is plain ASCII
-#'
-#' Tested by behavior, not by codeset name (`US-ASCII`, `ANSI_X3.4-1968`,
-#' `ASCII`, `646` and others name it, and Windows reports none): a native
-#' charset that cannot hold U+00E9 holds nothing beyond ASCII.
-#' @keywords internal
-#' @noRd
-.native_is_ascii <- function() {
-  is.na(iconv("\u00e9", "UTF-8", ""))
-}
-
 #' Convert input to UTF-8 at the boundary to C++
 #'
-#' `enc2utf8()`, except where the native charset is plain ASCII (the C locale
-#' on Unix, whatever its codeset is called). There R keeps `"\u00fc"`
-#' escapes and similar as UTF-8 bytes with no encoding mark, and `enc2utf8()`
-#' rewrites any unmarked non-ASCII byte as literal escape text such as
-#' `<c3><bc>`, so every non-ASCII host came back `NA` (PUNY-slkxnbzu). In such
-#' a locale an unmarked non-ASCII element keeps its bytes, as it does in a
-#' UTF-8 locale: marked UTF-8 when they are valid UTF-8, left as they are when
-#' not, so `validUTF8()` and the C++ side reject them as they would anywhere.
-#' Every other element, and every element in any other locale (Latin-1, UTF-8,
-#' a Windows code page), goes through `enc2utf8()` as before.
+#' `enc2utf8()`, except for bytes that are no text. `enc2utf8()` rewrites those,
+#' so the answer was for another host.
+#'
+#' Unmarked bytes may be no text in the session's charset. In a C session on
+#' Unix, `"\u00fc"` is unmarked UTF-8 and became the escape text `<c3><bc>`, so
+#' every non-ASCII host came back `NA` (PUNY-slkxnbzu); on Windows each byte
+#' lost its top bit, and one valid host became another (#26). Such an element
+#' keeps its bytes, marked UTF-8 when they are valid UTF-8, and left as they are
+#' when not, so `validUTF8()` and the C++ side reject them. Text marked Latin-1
+#' with a byte that stands for no character is rejected too (#30).
+#'
+#' A UTF-8 session needs only the `validUTF8()` test, which is the fast one.
 #' @param x Character vector
 #' @keywords internal
 #' @noRd
 .as_utf8 <- function(x) {
-  out <- enc2utf8(x)
-  if (!.native_is_ascii()) {
-    return(out)
+  encoding <- Encoding(x)
+  latin1 <- encoding == "latin1"
+  if (any(latin1)) {
+    x[latin1] <- .latin1_to_utf8(x[latin1])
   }
-  keep <- !is.na(x) & Encoding(x) == "unknown" &
-    is.na(iconv(x, "", "ASCII"))
-  if (any(keep)) {
-    out[keep] <- x[keep]
-    utf8 <- keep & validUTF8(x)
-    Encoding(out[utf8]) <- "UTF-8"
+  suspect <- if (l10n_info()[["UTF-8"]]) {
+    !validUTF8(x)
+  } else {
+    grepl("[^\001-\177]", x, useBytes = TRUE)
   }
-  out
+  suspect <- suspect & !is.na(x) & encoding == "unknown"
+  if (!any(suspect)) {
+    return(enc2utf8(x))
+  }
+  x[!suspect] <- enc2utf8(x[!suspect])
+  x[suspect] <- .native_to_utf8(x[suspect])
+  x
+}
+
+#' Translate unmarked non-ASCII text from the session's charset
+#' @param x Character vector; each element holds a byte above 7f
+#' @return `x` in UTF-8. An element that is no text in the session's charset
+#'   keeps its bytes, see `.as_utf8()`. In a Latin-1 session R itself reads
+#'   unmarked text as it reads marked text, see `.latin1_to_utf8()`.
+#' @keywords internal
+#' @noRd
+.native_to_utf8 <- function(x) {
+  if (!.drops_top_bit()) {
+    text <- if (l10n_info()[["Latin-1"]]) {
+      .latin1_to_utf8(`Encoding<-`(x, "latin1"))
+    } else {
+      iconv(x, from = "", to = "UTF-8")
+    }
+    x[!is.na(text)] <- text[!is.na(text)]
+  }
+  Encoding(x[validUTF8(x)]) <- "UTF-8"
+  x
+}
+
+#' Translate text marked Latin-1
+#'
+#' R reads it as Windows-1252, where the byte 9a is an s with caron and no
+#' control character, and where five bytes stand for no character. Each
+#' system does something else with those: `enc2utf8()` writes the escape text
+#' `<81>` where it does not give a control character (#30). Keeping them is not
+#' enough either, for c3 81 is an A with acute in UTF-8. So each becomes the
+#' byte ff, which is in no UTF-8 text.
+#' @param x Character vector, marked Latin-1
+#' @return `x` in UTF-8, and ill-formed where it held such a byte
+#' @keywords internal
+#' @noRd
+.latin1_to_utf8 <- function(x) {
+  undefined <- rawToChar(as.raw(c(0x5b, 0x81, 0x8d, 0x8f, 0x90, 0x9d, 0x5d)))
+  bad <- grepl(undefined, x, useBytes = TRUE)
+  x[!bad] <- enc2utf8(x[!bad])
+  x[bad] <- gsub(undefined, rawToChar(as.raw(0xff)), x[bad], useBytes = TRUE)
+  Encoding(x[bad]) <- "UTF-8"
+  x
+}
+
+#' Whether R drops the top bit of an unmarked byte above 7f in this session
+#'
+#' Windows does so in a C session and in one with the US-ASCII code page, 20127,
+#' where it also stops `iconv()` on the byte 80. So one byte is tried, not the
+#' locale's name: b1 becomes "1" there, and in every other session a non-ASCII
+#' character or `NA`. The same helper is in pslr (pslr#27).
+#' @keywords internal
+#' @noRd
+.drops_top_bit <- function() {
+  probe <- iconv(rawToChar(as.raw(0xb1)), from = "", to = "UTF-8")
+  identical(probe, "1")
 }
 
 #' Warn if input contains NA values

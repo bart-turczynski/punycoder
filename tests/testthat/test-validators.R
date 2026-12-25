@@ -400,6 +400,10 @@ test_that("strict validation counts a label with its xn-- prefix", {
   expect_identical(
     unique(unlist(result$error_codes)), "encoded_label_too_long"
   )
+  # One digit a character is the least a label can encode to: 59 and the prefix
+  # are 63.
+  shortest <- validate_domain(strrep("\u0080", 59:60))
+  expect_identical(shortest$valid, c(TRUE, FALSE))
   # The same label given as an A-label gets the same verdict.
   encoded <- validate_domain(paste0(puny_encode(labels), ".com"))
   expect_identical(encoded$valid, result$valid)
@@ -461,6 +465,19 @@ test_that("strict checks name the rule a label breaks", {
   expect_identical(code("-a_b.com"), "domain_label_hyphen")
   # An ASCII label is too long as it stands, not in its encoded form.
   expect_identical(code(strrep("a", 64)), "domain_label_too_long")
+})
+
+test_that("an empty last label is an error, the root dot is not", {
+  # A planted bug that no other test caught (#17).
+  for (strict in c(TRUE, FALSE)) {
+    r <- validate_domain(c("example.com.", "example.com..", "a..."), strict)
+    expect_identical(r$valid, c(TRUE, FALSE, FALSE), info = strict)
+    expect_identical(unlist(r$error_codes), rep("domain_empty_label", 2))
+  }
+  for (convert in list(puny_encode, puny_decode)) {
+    expect_error(convert("example.com..", strict = TRUE), "empty label")
+    expect_identical(convert("example.com..", strict = FALSE), NA_character_)
+  }
 })
 
 test_that("validate_domain() reports a URL in both modes (#19)", {

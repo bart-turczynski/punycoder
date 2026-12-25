@@ -332,12 +332,12 @@ recorded key describe a normalization that never happened.
   monotone: relaxing any of them must never change a result the full profile
   already accepts, only ever turn rejections into acceptances. Verified across
   every vendored IdnaTestV2 corpus, one per shipped Unicode version.
-- Embedder note: the C++ normalization helpers implement their per-input
-  invalid-result contract by catching internal `PunycoderError` exceptions. R
-  package builds use normal C++ exception support; vendored builds, including
-  Emscripten/WASM builds, must compile this code with C++ exceptions enabled or
-  invalid input may abort the embedding module instead of returning the
-  row-level invalid result.
+- Embedder note: for ill-formed UTF-8 the C++ normalization helpers implement
+  their per-input invalid-result contract by catching an internal
+  `PunycoderError` exception. R package builds use normal C++ exception support;
+  vendored builds, including Emscripten/WASM builds, must compile this code with
+  C++ exceptions enabled or such input may abort the embedding module instead of
+  returning the row-level invalid result.
 
 ## 9. Acceptance criteria for this contract (PSLR-bibhwmuf)
 

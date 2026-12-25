@@ -8,8 +8,9 @@
 #'   indicates the element contains a punycode-encoded label (xn-- prefix).
 #'   Never \code{NA} and never an error: an element that is not well-formed
 #'   UTF-8 is reported as \code{FALSE}, matching \code{\link{is_idn}} and
-#'   base R's own \code{\link{validUTF8}}. Use \code{validUTF8(x)} to tell
-#'   "not punycode" apart from "not well-formed text".
+#'   base R's own \code{\link{validUTF8}}. For text in UTF-8, use
+#'   \code{validUTF8(x)} to tell "not punycode" apart from "not well-formed
+#'   text".
 #' @seealso \code{\link{is_idn}} for detecting Unicode domains,
 #'   \code{\link{puny_decode}} for decoding punycode domains.
 #' @examples
@@ -39,8 +40,8 @@ is_punycode <- function(x) {
 #'   indicates the element contains non-ASCII Unicode characters. Never
 #'   \code{NA} and never an error: an element that is not well-formed UTF-8 is
 #'   reported as \code{FALSE}, matching \code{\link{is_punycode}} and base R's
-#'   own \code{\link{validUTF8}}. Use \code{validUTF8(x)} to tell "not
-#'   internationalized" apart from "not well-formed text".
+#'   own \code{\link{validUTF8}}. For text in UTF-8, use \code{validUTF8(x)}
+#'   to tell "not internationalized" apart from "not well-formed text".
 #' @seealso \code{\link{is_punycode}} for detecting punycode domains,
 #'   \code{\link{puny_encode}} for encoding Unicode domains.
 #' @examples
@@ -102,5 +103,10 @@ validate_domain <- function(x, strict = getOption("punycoder.strict", TRUE)) {
   .assert_character(x)
   .assert_flag(strict, "strict")
 
-  .new_validation_result(validate_domain_cpp(.as_utf8(x), strict), strict)
+  text <- .as_utf8(x)
+  result <- validate_domain_cpp(text, strict)
+  # Name what the caller gave, not the byte that stands for a refused one.
+  ill_formed <- !validUTF8(text)
+  result$domains[ill_formed] <- x[ill_formed]
+  .new_validation_result(result, strict)
 }
