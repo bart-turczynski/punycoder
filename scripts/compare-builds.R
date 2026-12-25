@@ -1,16 +1,18 @@
 #!/usr/bin/env Rscript
 # compare-builds: does a change to the native code change any answer (#17)?
 #
-#   Rscript scripts/compare-builds.R push
-#     The pre-push hook, for a push that changes src/, configure or code in R/.
-#     Builds the merge base with origin/main and the pushed commit, asks both
-#     the same questions and compares the answers. Push one branch at a time:
-#     of several, pre-commit hands over only the first.
+#   Rscript scripts/compare-builds.R gate
+#     One of the merge gate's base_gates (.fleet-ci.yml). When src/, configure,
+#     NAMESPACE, code in R/ or a DESCRIPTION field the build reads changed, it
+#     builds the merge base with origin/main and the pushed commit, asks both
+#     the same questions and compares the answers. The gate passes the merge
+#     base's files, the commit messages since and a folder to write to; there is
+#     no git in it.
 #   Rscript scripts/compare-builds.R capture <library> <inputs.rds> <out.rds>
 #     The answers of one installed build. Writes the inputs when they do not
 #     exist yet, so run the build before the change first.
 #   Rscript scripts/compare-builds.R diff <old.rds> <new.rds> [<list.tsv>]
-#     The differences between two captures.
+#     The differences between two captures, and the trailer for them.
 #
 # A difference is exit status 1 and says "this changed", not "this is wrong".
 # When it is intended, say so in the commit that makes it, with the trailer the
@@ -20,12 +22,17 @@
 #
 # The digest covers every difference since the merge base, so one more
 # difference, or another answer, is refused again. Put it in the branch's last
-# commit, and take it on the machine that pushes: the answers of the libidn2
-# backend depend on the libidn2 there. A fault that both builds share shows no
+# commit, and take it from the gate: the answers of the libidn2 backend depend
+# on the libidn2 there. It counts on a line of its own anywhere in a message, so
+# don't paste one that is not meant. A fault that both builds share shows no
 # difference: the test suite is the check on right and wrong.
 #
-# Not covered: a C locale, latin1 and unmarked input, speed, and a function's
-# behavior on bad arguments.
+# A merge base that no longer builds, or can't answer, fails the gate, and no
+# trailer helps. The branch that repairs it takes base_gates out of
+# .fleet-ci.yml, and the next one puts it back. The maintainer decides that.
+#
+# Not covered: a C locale, latin1 and unmarked input, speed, a function's
+# behavior on bad arguments, and what macOS alone does, such as its locales.
 
 run <- function(command, args, ...) {
   status <- system2(command, args, ...)
@@ -296,10 +303,18 @@ set_differences <- function(old, new) {
   if (length(extra)) {
     cat("only the new build answers:", toString(extra), "\n")
   }
-  do.call(rbind, lapply(names(old$answers), function(table) {
+  found <- lapply(names(old$answers), function(table) {
     table_differences(table, old$asked, old$answers[[table]],
                       new$answers[[table]])
-  }))
+  })
+  # A new version or column is no change. A backend that the old build lacked
+  # is: nothing of it was compared.
+  backend <- grep("^libidn2 ", extra, value = TRUE)
+  if (length(backend)) {
+    found <- c(found, list(data.frame(table = backend, asked = NA,
+                                      old = "missing", new = "present")))
+  }
+  do.call(rbind, found)
 }
 
 write_list <- function(found, file) {
@@ -307,6 +322,8 @@ write_list <- function(found, file) {
   writeLines(lines, file, useBytes = TRUE)
   paste(nrow(found), substr(tools::md5sum(file), 1L, 12L))
 }
+
+trailer <- function(value) paste("Changed-answers:", value)
 
 # "" without a difference, else the value of the Changed-answers trailer.
 report <- function(old, new, file) {
@@ -324,26 +341,24 @@ report <- function(old, new, file) {
     cat(sprintf("    %s: %s -> %s\n", rows$asked, rows$old, rows$new),
         sep = "")
   }
-  cat(nrow(found), "differences; all of them in", file, "\n")
+  cat(nrow(found), "differences; all of them in", basename(file), "\n")
+  cat("If they are intended, add this trailer to a commit:\n",
+      trailer(value), "\n", sep = "")
   value
 }
 
-# --- The pre-push hook -------------------------------------------------------
+# --- The gate ----------------------------------------------------------------
 
-git <- function(...) {
-  out <- system2("git", c(...), stdout = TRUE)
-  if (!is.null(attr(out, "status"))) stop("git failed", call. = FALSE)
-  out
-}
-
-build <- function(commit, dir) {
+build <- function(from, dir) {
   tree <- file.path(dir, "tree")
   lib <- file.path(dir, "lib")
   dir.create(tree, recursive = TRUE)
   dir.create(lib)
-  tar <- file.path(dir, "tree.tar")
-  run("git", c("archive", "-o", shQuote(tar), commit))
-  utils::untar(tar, exdir = tree)
+  # A copy: the merge base's folder is read-only, and a build writes to it.
+  parts <- list.files(from, all.files = TRUE, no.. = TRUE, full.names = TRUE)
+  if (!all(file.copy(parts, tree, recursive = TRUE, copy.date = TRUE))) {
+    stop("could not copy ", from, call. = FALSE)
+  }
   log <- file.path(dir, "install.log")
   tryCatch(
     run(file.path(R.home("bin"), "R"),
@@ -358,24 +373,54 @@ build <- function(commit, dir) {
   lib
 }
 
-# In R/ a change to comments alone, such as roxygen's, does not count.
-same_code <- function(base, head) {
-  changed <- function(paths, ...) {
-    files <- git("diff", "--name-only", ..., base, head, "--", shQuote(paths))
-    length(files) > 0L
+# What a file means to the build. Comments and blank lines in R/, such as
+# roxygen's, mean nothing to it, and neither do a new version or author.
+meaning <- function(path) {
+  if (grepl("[.][Rr]$", path)) {
+    return(as.list(parse(path, keep.source = FALSE, encoding = "UTF-8")))
   }
-  !changed(c(":/src", ":/configure")) &&
-    !changed(":/R", "-G", shQuote("^ *[^ #]"))
+  if (basename(path) == "DESCRIPTION") {
+    fields <- c("Depends", "Imports", "LinkingTo", "SystemRequirements",
+                "Encoding", "Collate", "LazyData", "ByteCompile")
+    return(read.dcf(path, fields))
+  }
+  unname(tools::md5sum(path))
 }
 
-push <- function() {
+same_code <- function(base, head) {
+  files <- function(tree) {
+    inside <- function(dir) {
+      file.path(dir, list.files(file.path(tree, dir), recursive = TRUE,
+                                all.files = TRUE))
+    }
+    top <- c("DESCRIPTION", "NAMESPACE", "configure")
+    c(inside("src"), inside("R"), top[file.exists(file.path(tree, top))])
+  }
+  setequal(files(base), files(head)) &&
+    all(vapply(files(head), function(file) {
+      identical(meaning(file.path(base, file)), meaning(file.path(head, file)))
+    }, NA))
+}
+
+needed <- function(variable) {
+  value <- Sys.getenv(variable)
+  if (!nzchar(value)) {
+    stop(variable, " is not set: this mode runs as one of the gate's ",
+         "base_gates (.fleet-ci.yml)", call. = FALSE)
+  }
+  value
+}
+
+gate <- function() {
   script <- script_path()
-  setwd(git("rev-parse", "--show-toplevel"))
-  unlink("tmp/compare-builds.tsv")
-  head <- Sys.getenv("PRE_COMMIT_TO_REF", "HEAD")
-  base <- git("merge-base", "origin/main", head)
+  head <- normalizePath(".")
+  base <- needed("FLEET_GATE_BASE_TREE")
+  messages <- readLines(needed("FLEET_GATE_BASE_MESSAGES"), warn = FALSE,
+                        encoding = "UTF-8")
+  kept <- file.path(needed("FLEET_GATE_ARTIFACTS"), "compare-builds.tsv")
   if (same_code(base, head)) {
-    cat("the same code as the merge base\n")
+    cat("src/, configure, NAMESPACE, the code in R/ and what the build reads",
+        "of DESCRIPTION are the merge base's: nothing to compare\n")
     return(0L)
   }
   work <- tempfile("compare-builds-")
@@ -388,23 +433,28 @@ push <- function() {
         shQuote(c(script, "capture", lib, file("inputs.rds"),
                   file(paste0(side, ".rds")))))
   }
-  dir.create("tmp", showWarnings = FALSE)
-  value <- report(file("old.rds"), file("new.rds"), "tmp/compare-builds.tsv")
+  # Without it in both builds half of the backends' answers would be missing and
+  # nothing would differ. When only the old one lacks it, that is a difference.
+  tables <- unlist(lapply(readRDS(file("new.rds")),
+                          function(set) names(set$answers)))
+  if (!any(startsWith(tables, "libidn2 "))) {
+    stop("the new build has no libidn2 backend, so it was not compared",
+         call. = FALSE)
+  }
+  value <- report(file("old.rds"), file("new.rds"), kept)
   if (!nzchar(value)) return(0L)
-  trailers <- "--format=%(trailers:key=Changed-answers,valueonly)"
-  listed <- git("log", shQuote(trailers), paste0(base, "..", head))
-  if (value %in% trimws(listed)) {
+  if (trailer(value) %in% messages) {
     cat("listed as intended in a commit message\n")
     return(0L)
   }
-  cat("Not listed as intended. If they are, add this trailer to a commit:\n",
-      "Changed-answers: ", value, "\n", sep = "")
+  cat("Not listed as intended. Read the whole list first: the gate's last",
+      "lines say where it keeps compare-builds.tsv.\n")
   1L
 }
 
 main <- function(args) {
   mode <- if (length(args)) args[[1L]] else ""
-  if (mode == "push" && length(args) == 1L) return(push())
+  if (mode == "gate" && length(args) == 1L) return(gate())
   if (mode == "capture" && length(args) == 4L) {
     capture(args[[2L]], args[[3L]], args[[4L]])
     return(0L)
@@ -413,7 +463,7 @@ main <- function(args) {
     file <- if (length(args) == 4L) args[[4L]] else tempfile(fileext = ".tsv")
     return(as.integer(nzchar(report(args[[2L]], args[[3L]], file))))
   }
-  stop("usage: compare-builds.R push | capture <library> <inputs> <out> | ",
+  stop("usage: compare-builds.R gate | capture <library> <inputs> <out> | ",
        "diff <old> <new> [<list>]", call. = FALSE)
 }
 

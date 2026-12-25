@@ -30,6 +30,11 @@ cheap_gates:
   - sh scripts/gates-news-version.sh
   - Rscript scripts/check-urls.R
 
+# T1, after those: does a change to the code change any answer? Builds the
+# merge base too (#17; how, is in the script's header).
+base_gates:
+  - Rscript scripts/compare-builds.R gate
+
 # Compiled for the check. test-contracts.R reads unmarked text in the charset of
 # each and skips where the locale is missing, and a skip fails the gate.
 locales:

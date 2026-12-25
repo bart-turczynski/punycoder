@@ -164,15 +164,3 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-push]
-      # Builds the merge base and the pushed commit and refuses the push when
-      # any answer differs, unless a commit message lists the differences as
-      # intended (#17; how, is in the script's header). Not in the gate, whose
-      # container has no git history.
-      - id: compare-builds
-        name: the code gives the same answers as before
-        entry: Rscript scripts/compare-builds.R push
-        language: system
-        pass_filenames: false
-        files: ^(src/|R/|configure$)
-        verbose: true
-        stages: [pre-push]
