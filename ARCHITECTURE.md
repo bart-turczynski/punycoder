@@ -102,7 +102,7 @@ See ADR-009.
 | `unicode_tables_16_0_0.cpp` / `.h`, `unicode_tables_17_0_0.cpp` / `.h` | **Generated** vendored Unicode data, one self-contained unit per shipped version, each ending in a `struct Tables` facade. |
 | `punycoder_unicode_version.h` / `.cpp` | **Leaf.** `PUNYCODER_UNICODE_VERSIONS(X)`, `UnicodeVersion`, `kDefaultUnicodeVersion`, string↔enum helpers. |
 | `unicode_tables_registry.h` | Resolves the facade column; included only by the two units that instantiate the pipeline. |
-| `init.c`, `RcppExports.cpp` | C entry points / **generated** Rcpp glue. |
+| `RcppExports.cpp` | **Generated** Rcpp glue: the C entry points and their registration (`R_init_punycoder`). |
 
 ### Native Code
 

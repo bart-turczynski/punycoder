@@ -13,7 +13,7 @@ This file is the terse, always-loaded working contract. For the system map (laye
 All commands run from the package root.
 
 - Build native code & install for dev: `R CMD INSTALL .` (runs `./configure`, which generates `src/Makevars` from `src/Makevars.in` by detecting `libidn2` via `pkg-config`).
-- Regenerate Rcpp glue after touching `// [[Rcpp::export]]` attributes: `Rscript -e 'Rcpp::compileAttributes()'`. This rewrites `src/RcppExports.cpp` and `R/RcppExports.R` — commit both.
+- Regenerate Rcpp glue after touching `// [[Rcpp::export]]` attributes: `Rscript -e 'Rcpp::compileAttributes()'`. This rewrites `src/RcppExports.cpp` (which also registers the routines) and `R/RcppExports.R` — commit both.
 - Regenerate Rd man pages after editing roxygen blocks: `Rscript -e 'roxygen2::roxygenise()'`.
 - Run full test suite: `Rscript -e 'devtools::test()'` (or `R CMD check` for a CRAN-style check).
 - Run a single test file: `Rscript -e 'devtools::test(filter = "backends")'` (matches `tests/testthat/test-backends.R`; substitute the suffix).

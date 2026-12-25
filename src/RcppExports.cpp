@@ -126,3 +126,22 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+
+static const R_CallMethodDef CallEntries[] = {
+    {"_punycoder_puny_encode_cpp", (DL_FUNC) &_punycoder_puny_encode_cpp, 2},
+    {"_punycoder_puny_decode_cpp", (DL_FUNC) &_punycoder_puny_decode_cpp, 2},
+    {"_punycoder_validate_domain_cpp", (DL_FUNC) &_punycoder_validate_domain_cpp, 2},
+    {"_punycoder_backend_info_cpp", (DL_FUNC) &_punycoder_backend_info_cpp, 0},
+    {"_punycoder_compare_backends_cpp", (DL_FUNC) &_punycoder_compare_backends_cpp, 3},
+    {"_punycoder_host_normalize_cpp", (DL_FUNC) &_punycoder_host_normalize_cpp, 6},
+    {"_punycoder_normalization_unicode_version_cpp", (DL_FUNC) &_punycoder_normalization_unicode_version_cpp, 0},
+    {"_punycoder_normalization_label_length_limit_cpp", (DL_FUNC) &_punycoder_normalization_label_length_limit_cpp, 1},
+    {"_punycoder_unicode_versions_cpp", (DL_FUNC) &_punycoder_unicode_versions_cpp, 0},
+    {"_punycoder_encode_call_count_cpp", (DL_FUNC) &_punycoder_encode_call_count_cpp, 0},
+    {NULL, NULL, 0}
+};
+
+RcppExport void R_init_punycoder(DllInfo *dll) {
+    R_registerRoutines(dll, NULL, CallEntries, NULL, NULL);
+    R_useDynamicSymbols(dll, FALSE);
+}
