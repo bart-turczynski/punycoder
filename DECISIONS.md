@@ -219,8 +219,9 @@ it after; `example.com.` normalizes to `example.com.`. This is the one documente
 divergence from strict `VerifyDnsLength`, confirmed against the UTS #46
 conformance corpora (`inst/testdata/IdnaTestV2-<version>.txt`, one per shipped
 Unicode version), where it accounts for every deviation and no false rejection
-(57 rows at 16.0.0, 59 at 17.0.0 — the count is a property of the fixture, so it
-is pinned per version).
+(57 rows at 16.0.0, 59 at 17.0.0 under the strict profile). The conformance test
+derives which rows these are from the rows themselves, so no count is pinned
+(#14).
 
 **Consequences.** Under `verify_dns_length = TRUE` (the default), leading dots,
 consecutive dots, and multi-terminal dots remain invalid (empty labels → `NA`).

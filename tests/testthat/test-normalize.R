@@ -844,10 +844,15 @@ test_that("Bidi_Class of ASCII survives the direct index (BIDI_ASCII)", {
   # RFC 5893 rule 2 admits EN in an RTL label; rule 3 requires it to end in
   # R/AL/EN/AN, so a trailing ASCII digit is accepted.
   expect_false(is.na(host_normalize(paste0(arabic, "1.com"))))
-  # Rule 5/6: an LTR label in a Bidi domain may not contain an RTL character,
-  # and may not end in a hyphen (ES).
+  # Rule 6: an LTR label in a Bidi domain may not end in a hyphen (ES). With
+  # CheckHyphens on, that check would refuse the label first, whatever the
+  # Bidi rule says; the control shows that only the Arabic label matters.
   expect_identical(
-    host_normalize(paste0(arabic, ".ex-.com")), NA_character_
+    host_normalize(paste0(arabic, ".ex-.com"), check_hyphens = FALSE),
+    NA_character_
+  )
+  expect_identical(
+    host_normalize("ex-.com", check_hyphens = FALSE), "ex-.com"
   )
 })
 

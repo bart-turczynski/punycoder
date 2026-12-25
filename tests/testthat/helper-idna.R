@@ -38,14 +38,6 @@ idna_fixture_path <- function(version) {
   grepl("\\\\u[Dd][89ABabCDcdEFef][0-9A-Fa-f]{2}", s)
 }
 
-# Does a (resolved) status field carry at least one code, e.g. "[A4_2]"?
-# A blank field or an explicit "[]" means no error.
-.idna_has_codes <- function(stat) {
-  br <- regmatches(stat, regexpr("\\[.*\\]", stat))
-  if (length(br) == 0L) return(FALSE)
-  nzchar(trimws(gsub("^\\[|\\]$", "", br)))
-}
-
 # Extract the set of status codes from a resolved status field, e.g.
 # "[V3, A4_2]" -> c("V3", "A4_2"). Returns character(0) for a blank or "[]".
 .idna_codes <- function(stat) {
@@ -58,66 +50,101 @@ idna_fixture_path <- function(version) {
 
 # Parse IdnaTestV2.txt into a data.frame with the resolved non-transitional
 # ToASCII expectation. Columns: source, to_ascii (resolved toAsciiN string),
-# status (resolved toAsciiNStatus). Ill-formed (surrogate) rows are dropped.
+# codes (resolved toAsciiNStatus, a list of code vectors), root_dot (see
+# .idna_only_root_dot()). Ill-formed (surrogate) rows are dropped.
 idna_load_v2 <- function(path) {
   lines <- readLines(path, encoding = "UTF-8", warn = FALSE)
-  src <- character(0)
-  asc <- character(0)
-  sts <- character(0)
-  for (ln in lines) {
-    ln <- sub("#.*$", "", ln)              # strip trailing comment
-    if (!nzchar(trimws(ln))) next
-    parts <- strsplit(ln, ";", fixed = TRUE)[[1]]
-    length(parts) <- 7L
-    parts[is.na(parts)] <- ""
-    f <- trimws(parts)
-    c1 <- f[1]
-    c2 <- f[2]
-    c3 <- f[3]
-    c4 <- f[4]
-    c5 <- f[5]
-    if (.idna_has_surrogate(c1)) next
-    source <- if (identical(c1, '""')) "" else .idna_unescape(c1)
-    # toAsciiN: explicit "" = empty; blank = inherit toUnicode, then source.
-    if (identical(c4, '""')) {
-      a <- ""
-    } else if (nzchar(c4)) {
-      a <- .idna_unescape(c4)
-    } else if (identical(c2, '""')) {
-      a <- ""
-    } else if (nzchar(c2)) {
-      a <- .idna_unescape(c2)
-    } else {
-      a <- source
-    }
-    # toAsciiNStatus: blank inherits toUnicodeStatus.
-    stat <- if (nzchar(c5)) c5 else c3
-    src <- c(src, source)
-    asc <- c(asc, a)
-    sts <- c(sts, stat)
-  }
-  data.frame(
-    source = src, to_ascii = asc, status = sts, stringsAsFactors = FALSE
+  lines <- sub("#.*$", "", lines)              # strip trailing comment
+  lines <- lines[nzchar(trimws(lines))]
+  # Columns c1..c5; a row may stop early, which leaves the rest blank.
+  fields <- vapply(
+    strsplit(lines, ";", fixed = TRUE), function(x) x[1:5], character(5)
   )
+  fields[is.na(fields)] <- ""
+  fields <- trimws(fields)
+  fields <- fields[, !.idna_has_surrogate(fields[1L, ])]
+
+  # A blank value inherits: toAsciiN from toUnicode, toUnicode from the source,
+  # and toAsciiNStatus from toUnicodeStatus. An explicit "" is the empty string.
+  inherit <- function(x, from) ifelse(nzchar(x), x, from)
+  to_ascii <- inherit(fields[4L, ], inherit(fields[2L, ], fields[1L, ]))
+  status <- inherit(fields[5L, ], fields[3L, ])
+  df <- data.frame(
+    source = .idna_value(fields[1L, ]),
+    to_ascii = .idna_value(to_ascii),
+    stringsAsFactors = FALSE
+  )
+  df$codes <- lapply(status, .idna_codes)
+  df$root_dot <- .idna_only_root_dot(df$source, df$to_ascii)
+  df
+}
+
+# The strings a column of fields denotes.
+.idna_value <- function(x) {
+  x[x == '""'] <- ""
+  escaped <- grepl("\\", x, fixed = TRUE)
+  x[escaped] <- vapply(x[escaped], .idna_unescape, character(1))
+  x
+}
+
+# Is the root label the only label of the ToASCII form that VerifyDnsLength
+# refuses? host_normalize() takes one final "." of the input for the root and
+# keeps it (ADR-010), so on these rows, and on no others, an A4_2 is not an
+# error.
+.idna_only_root_dot <- function(source, to_ascii) {
+  name <- sub("\\.$", "", to_ascii)
+  # The added dot keeps a final empty label, which strsplit() would drop.
+  labels <- strsplit(paste0(name, "."), ".", fixed = TRUE)
+  labels_fit <- vapply(
+    labels, function(x) all(nzchar(x) & nchar(x) <= 63L), logical(1)
+  )
+  endsWith(source, ".") & labels_fit & nchar(name) <= 253L
+}
+
+# The corpus of one shipped version, parsed once per run. A version shipped
+# without its corpus is an error, never a skip.
+.idna_corpora <- new.env(parent = emptyenv())
+idna_corpus <- function(version) {
+  if (is.null(.idna_corpora[[version]])) {
+    path <- idna_fixture_path(version)
+    if (!nzchar(path)) stop("no IdnaTestV2 corpus for Unicode ", version)
+    .idna_corpora[[version]] <- idna_load_v2(path)
+  }
+  .idna_corpora[[version]]
 }
 
 # The corpus as a plain vector of distinct host inputs: both the source column
 # and the expected A-label column, since a valid output is itself a valid input
 # and doubling the pool costs nothing. Used by the tests that compare two table
 # sets or two builds against each other rather than against an expectation.
-idna_v2_corpus <- function(path) {
-  df <- idna_load_v2(path)
+idna_v2_corpus <- function(version) {
+  df <- idna_corpus(version)
   corpus <- unique(c(df$source, df$to_ascii))
   corpus[nzchar(corpus)]
 }
 
 # Status codes a profile must IGNORE when a flag is false (file legend).
-# v1 ships strict (all flags true) -> ignore nothing. This hook lets B reuse the
-# corpus for relaxed profiles without re-deriving expectations.
+# CheckJoiners (Cn) and CheckBidi (Bn) are not flags of host_normalize().
 .idna_flag_codes <- list(
-  verify_dns_length = c("A4_1", "A4_2"),
   check_hyphens     = c("V2", "V3"),
-  check_joiners     = "C",   # Cn
-  check_bidi        = "B",   # Bn
-  use_std3          = "U1"
+  use_std3          = "U1",
+  verify_dns_length = c("A4_1", "A4_2")
 )
+
+# Every combination of the three flags, one row each.
+idna_settings <- function() {
+  expand.grid(lapply(.idna_flag_codes, function(codes) c(TRUE, FALSE)))
+}
+
+# What host_normalize() must return for every row of a corpus under one row of
+# idna_settings(): the ToASCII form when the relaxed flags cover every code the
+# row carries, else NA.
+idna_expected <- function(df, setting) {
+  relaxed <- names(setting)[!unlist(setting)]
+  ignored <- unlist(.idna_flag_codes[relaxed], use.names = FALSE)
+  only <- function(codes) {
+    vapply(df$codes, function(x) all(x %in% codes), logical(1))
+  }
+  accepted <- only(ignored) | (df$root_dot & only(c(ignored, "A4_2")))
+  ifelse(accepted, df$to_ascii, NA_character_)
+}

@@ -86,10 +86,12 @@ same warning in [AGENTS.md](../AGENTS.md) under the Unicode data tables section.
 
 ## 9. The correctness gate is separate from the timing
 
-No perf change lands on the strength of its benchmark. The gate is the
-element-wise `host_normalize` diff over `unique(c(source, to_ascii))` from every
-vendored corpus, across all 8 flag combinations, each corpus normalized at its
-own `unicode_version` — see AGENTS.md, "Unicode data tables".
+No perf change lands on the strength of its benchmark. The gate is the suite:
+`test-idna-conformance.R` checks `host_normalize()` on every row of every
+vendored corpus, across all 8 flag combinations, each corpus at its own
+`unicode_version`, and `test-nfc.R` checks NFC the same way — see AGENTS.md,
+"Unicode data tables". No old build is needed: Unicode's files say what the
+right answer is.
 
 ## LTO is not configured on this machine — `--use-LTO` proves nothing here
 
