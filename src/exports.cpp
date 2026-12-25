@@ -66,6 +66,34 @@ Rcpp::CharacterVector transform_strings(
     return output;
 }
 
+// The value .normalize_settings() makes in R, as host_normalize_one() takes it.
+// A setting that is missing there is an error here. R has checked the two rules
+// below, with better messages; these are the backstop for internal callers that
+// skip it. An unshipped version stops rather than giving NA: it is the caller's
+// error, not invalid host data, and falling back to the default would make a
+// reproducibility key describe a normalization that never happened
+// (PUNY-nblrvplp).
+punycoder::NormalizeOptions read_settings(const Rcpp::List& settings) {
+    const auto flag = [&settings](const char* name) {
+        return Rcpp::as<bool>(settings[name]);
+    };
+    punycoder::NormalizeOptions opts;
+    opts.check_hyphens = flag("check_hyphens");
+    opts.use_std3 = flag("use_std3");
+    opts.verify_dns_length = flag("verify_dns_length");
+    opts.cap_label_length = flag("cap_label_length");
+    if (!opts.cap_label_length && opts.verify_dns_length) {
+        Rcpp::stop("cap_label_length = FALSE requires verify_dns_length = FALSE");
+    }
+    const std::string version =
+        Rcpp::as<std::string>(settings["unicode_version"]);
+    if (!punycoder::unicode_version_from_string(version.c_str(),
+                                                opts.unicode_version)) {
+        Rcpp::stop("Unsupported Unicode version: " + version);
+    }
+    return opts;
+}
+
 // One backend's answers for compare_backends_cpp(): for each name the result
 // or, when the backend refuses it, NA there and the reason in `errors`.
 struct BackendAnswers {
@@ -208,39 +236,14 @@ Rcpp::List compare_backends_cpp(
 // NA-on-invalid signal). The result is always lowercase ASCII, so no element
 // encoding needs to be set. Names are preserved.
 //
-// `unicode_version` selects the table set and is always an explicit string: R
-// resolves its own NULL-means-the-pin default before calling, so no version
-// argument is ever absent by the time it reaches here. An unshipped version
-// stops rather than returning NA -- that is a caller error, not invalid host
-// data, and silently falling back to the default would make a reproducibility
-// key describe a normalization that never happened (PUNY-nblrvplp). R checks
-// first and produces the actionable message; this check is the backstop for
-// the internal callers that bypass it.
+// `settings` is a value of .normalize_settings().
 //
 // [[Rcpp::export]]
 Rcpp::CharacterVector host_normalize_cpp(Rcpp::CharacterVector x,
-                                         std::string unicode_version,
-                                         bool check_hyphens = true,
-                                         bool use_std3 = true,
-                                         bool verify_dns_length = true,
-                                         bool cap_label_length = true) {
+                                         Rcpp::List settings) {
+    const punycoder::NormalizeOptions opts = read_settings(settings);
     R_xlen_t n = x.size();
     Rcpp::CharacterVector out(n);
-
-    punycoder::NormalizeOptions opts;
-    opts.check_hyphens = check_hyphens;
-    opts.use_std3 = use_std3;
-    opts.verify_dns_length = verify_dns_length;
-    // R refuses this combination first, with the actionable message; this is
-    // the backstop for internal callers (PUNY-usyzlrmo).
-    if (!cap_label_length && verify_dns_length) {
-        Rcpp::stop("cap_label_length = FALSE requires verify_dns_length = FALSE");
-    }
-    opts.cap_label_length = cap_label_length;
-    if (!punycoder::unicode_version_from_string(unicode_version.c_str(),
-                                                opts.unicode_version)) {
-        Rcpp::stop("Unsupported Unicode version: " + unicode_version);
-    }
 
     for (R_xlen_t i = 0; i < n; ++i) {
         if (Rcpp::CharacterVector::is_na(x[i])) {
@@ -257,34 +260,24 @@ Rcpp::CharacterVector host_normalize_cpp(Rcpp::CharacterVector x,
     return out;
 }
 
-// Unicode version of the table set host_normalize() uses by default -- the
-// single source of truth read by normalization_profile_info() (contract
-// section 7). Reported from the version registry rather than from a table
-// header, so this file does not recompile when a table set is added.
-//
-// [[Rcpp::export]]
-std::string normalization_unicode_version_cpp() {
-    return std::string(
-        punycoder::unicode_version_string(punycoder::kDefaultUnicodeVersion));
-}
-
-// The longest A-label host_normalize() decodes or emits under the given
-// cap_label_length: the label_length_cap column of normalization_profile_info(),
-// read from NormalizeOptions so the column and the pipeline cannot disagree
+// The longest A-label host_normalize() decodes or emits under these settings:
+// the label_length_cap column of normalization_profile_info(), read from
+// NormalizeOptions so the column and the pipeline cannot disagree
 // (PUNY-usyzlrmo).
 //
 // [[Rcpp::export]]
-int normalization_label_length_limit_cpp(bool cap_label_length = true) {
-    punycoder::NormalizeOptions opts;
-    opts.cap_label_length = cap_label_length;
-    return static_cast<int>(opts.label_length_limit());
+int normalization_label_length_limit_cpp(Rcpp::List settings) {
+    return static_cast<int>(read_settings(settings).label_length_limit());
 }
 
 // Every shipped table set: the string the registry gives it, the string its own
 // table unit reports (see table_reported_version(), which is how a facade
-// paired with the wrong version is caught), and which one is the pinned
-// default. Backs the exported unicode_versions() and the actionable
-// "shipped versions are ..." half of an unsupported-version error.
+// paired with the wrong version is caught), which one is the pinned default, and
+// the profile revision that goes with that pin. Backs the exported
+// unicode_versions(), the profile token, and the actionable "shipped versions
+// are ..." half of an unsupported-version error. Read from the version registry
+// rather than from a table header, so this file does not recompile when a table
+// set is added.
 //
 // [[Rcpp::export]]
 Rcpp::List unicode_versions_cpp() {
@@ -302,7 +295,8 @@ Rcpp::List unicode_versions_cpp() {
         Rcpp::Named("version") = registry,
         Rcpp::Named("reported") = reported,
         Rcpp::Named("default") = std::string(punycoder::unicode_version_string(
-            punycoder::kDefaultUnicodeVersion))
+            punycoder::kDefaultUnicodeVersion)),
+        Rcpp::Named("revision") = punycoder::kProfileRevision
     );
 }
 

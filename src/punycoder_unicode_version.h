@@ -35,9 +35,15 @@ enum class UnicodeVersion {
 // than derived from the ends of the list: the newest shipped table set is not
 // automatically the default, and promoting one is a deliberate edit here.
 // Moving this pin is a reviewed behavior change under section 8 of
-// dev/normalization-contract.md -- it also increments the -vN profile revision
-// in .normalization_profile_token() (ADR-017). The two must move together.
+// dev/normalization-contract.md, and it increments kProfileRevision too
+// (ADR-017).
 constexpr UnicodeVersion kDefaultUnicodeVersion = UnicodeVersion::v17_0_0;
+
+// The N of the "-vN" in normalization_profile_info()$profile. It goes up by one
+// with every change to what a call at the pinned version answers under any
+// combination of the settings, a move of the pin included, so that no profile
+// token ever names two normalizations (contract section 3, ADR-018).
+constexpr int kProfileRevision = 6;
 
 // Version string ("16.0.0") for v, or "" if v is not a shipped version.
 const char* unicode_version_string(UnicodeVersion v) noexcept;

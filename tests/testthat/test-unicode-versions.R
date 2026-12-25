@@ -122,6 +122,86 @@ test_that("the profile token distinguishes a non-default table set", {
   )
 })
 
+test_that("the pinned version and the profile revision move together", {
+  # Which Unicode version each profile revision stood for. The bare token means
+  # "whatever the pin is", so a pin that moves without a new revision would make
+  # one token name two normalizations (ADR-017). Released rows never change: add
+  # one.
+  history <- c(v1 = "16.0.0", v2 = "17.0.0", v3 = "17.0.0", v4 = "17.0.0",
+               v5 = "17.0.0", v6 = "17.0.0")
+  info <- punycoder:::.unicode_version_info()
+  expect_identical(info$revision, length(history))
+  expect_identical(info$default, history[[info$revision]])
+  expect_identical(
+    normalization_profile_info()$profile,
+    paste0("uts46-nontransitional-std3-", names(history)[[info$revision]])
+  )
+})
+
+test_that("one set of settings drives the result and its profile (#23)", {
+  # Each host is one that a single setting decides, so a setting that reaches
+  # only one of the two functions, or reaches it as another, shows up here.
+  hosts <- c(
+    check_hyphens = "-a.com",
+    use_std3 = "a_b.com",
+    verify_dns_length = "a..b",
+    # An A-label longer than 1024 octets.
+    cap_label_length = strrep(intToUtf8(0xFC), 1100L)
+  )
+  flags <- expand.grid(rep(list(c(TRUE, FALSE)), length(hosts)))
+  names(flags) <- names(hosts)
+  # The one combination that is refused.
+  flags <- flags[flags$cap_label_length | !flags$verify_dns_length, ]
+  expect_identical(nrow(flags), 12L)
+
+  # A character that is new in each shipped version tells the versions apart.
+  first_in <- c("16.0.0" = 0x1C8A, "17.0.0" = 0x20C1)
+  expect_named(first_in, unicode_versions(), ignore.order = TRUE)
+  newer <- vapply(first_in, intToUtf8, "")
+
+  tokens <- character()
+  for (version in unicode_versions()) {
+    for (i in seq_len(nrow(flags))) {
+      settings <- c(as.list(flags[i, ]), unicode_version = version)
+      label <- paste(names(settings), settings, collapse = ", ")
+      out <- do.call(host_normalize, c(list(hosts), settings))
+      info <- do.call(normalization_profile_info, settings)
+
+      # A setting that is on refuses its host, and only its own.
+      expect_identical(is.na(out), unlist(settings[names(hosts)]), info = label)
+      expect_identical(
+        is.na(do.call(host_normalize, c(list(newer), settings))),
+        numeric_version(names(newer)) > version,
+        ignore_attr = TRUE, info = label
+      )
+      shown <- intersect(names(settings), names(info))
+      expect_identical(as.list(info[shown]), settings[shown], info = label)
+      expect_identical(info$label_length_cap,
+                       if (settings$cap_label_length) 1024L else 16384L,
+                       info = label)
+      tokens <- c(tokens, info$profile)
+    }
+  }
+  expect_length(tokens, 12L * length(unicode_versions()))
+  expect_identical(anyDuplicated(tokens), 0L)
+})
+
+test_that("a setting that is missing is an error, not a default (#23)", {
+  settings <- punycoder:::.normalize_settings(TRUE, TRUE, FALSE, TRUE, NULL)
+  expect_error(punycoder:::.normalize_settings(TRUE, TRUE, FALSE, TRUE),
+               "unicode_version")
+  for (name in names(settings)) {
+    expect_error(
+      punycoder:::host_normalize_cpp("a.com", settings[names(settings) != name])
+    )
+    expect_error(
+      punycoder:::.normalization_profile_token(
+        settings[names(settings) != name]
+      )
+    )
+  }
+})
+
 test_that("each shipped table set is idempotent over the conformance corpus", {
   # Each engine runs over the corpus Unicode published WITH it, so a version's
   # own newly assigned code points are actually exercised.

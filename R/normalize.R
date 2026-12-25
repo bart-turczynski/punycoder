@@ -102,11 +102,9 @@ host_normalize <- function(x, check_hyphens = TRUE, use_std3 = TRUE,
                            verify_dns_length = TRUE, unicode_version = NULL,
                            cap_label_length = TRUE) {
   .assert_character(x, "x")
-  .assert_normalize_flags(check_hyphens, use_std3, verify_dns_length,
-                          cap_label_length)
-  version <- .resolve_unicode_version(unicode_version)
-  out <- host_normalize_cpp(.as_utf8(x), version, check_hyphens, use_std3,
-                            verify_dns_length, cap_label_length)
+  settings <- .normalize_settings(check_hyphens, use_std3, verify_dns_length,
+                                  cap_label_length, unicode_version)
+  out <- host_normalize_cpp(.as_utf8(x), settings)
   names(out) <- names(x)
   out
 }
@@ -137,51 +135,6 @@ host_normalise <- host_normalize
 #' @export
 unicode_versions <- function() {
   unicode_versions_cpp()$version
-}
-
-# Derive the coarse `profile` cache token from a flag set. The default profile
-# (all checks on) yields the byte-stable historical token; any deviation appends
-# a deterministic, fixed-order tag so a token minted under one flag set can
-# never `identical()`-match one minted under another. The token is a COARSE
-# cache key only: the precise identity lives in the per-parameter columns,
-# which downstream keys on (PUNY-nblrvplp). check_bidi / check_joiners /
-# transitional are not knobs (fixed by the profile), so they never enter the
-# token.
-.normalization_profile_token <- function(check_hyphens, use_std3,
-                                         verify_dns_length, unicode_version,
-                                         default_version,
-                                         cap_label_length = TRUE) {
-  base <- "uts46-nontransitional-std3-v6"
-  deviations <- c(
-    if (!check_hyphens) "no-check-hyphens",
-    if (!use_std3) "no-std3",
-    if (!verify_dns_length) "no-verify-dns-length",
-    # The opt-in uncapped profile (PUNY-usyzlrmo). Not a UTS #46 flag, but it
-    # changes which labels convert, so it is a deviation like one. Adding it
-    # changed no existing token, so no -vN bump.
-    if (!cap_label_length) "no-label-cap",
-    # The Unicode version is a parameter of UTS #46 conformance, so it obeys the
-    # same rule as the flags: the pinned default leaves the token bare and
-    # anything else appends a tag. Without the tag two normalizations that
-    # genuinely differ would mint `identical()` tokens, which is the one thing
-    # the token promises cannot happen.
-    #
-    # SELECTING a non-default table set is not a -vN bump -- the profile
-    # (non-transitional, STD3, same flags) is unchanged and the unicode_version
-    # column carries the precise value. MOVING the pin is, and that is why the
-    # base above reads -v2 (ADR-017). Because the bare token is default-
-    # relative, the same string would otherwise have denoted 16.0.0 before the
-    # move and 17.0.0 after; the revision bump is what makes a stale key miss
-    # loudly instead of colliding silently. If the pin ever moves again, bump
-    # -vN again, in the same commit as kDefaultUnicodeVersion.
-    if (!identical(unicode_version, default_version)) {
-      paste0("unicode-", unicode_version)
-    }
-  )
-  if (length(deviations) == 0L) {
-    return(base)
-  }
-  paste0(base, "+", paste(deviations, collapse = "+"))
 }
 
 #' Canonical-host normalization profile identity
@@ -225,23 +178,19 @@ normalization_profile_info <- function(check_hyphens = TRUE, use_std3 = TRUE,
                                        verify_dns_length = TRUE,
                                        unicode_version = NULL,
                                        cap_label_length = TRUE) {
-  .assert_normalize_flags(check_hyphens, use_std3, verify_dns_length,
-                          cap_label_length)
-  version <- .resolve_unicode_version(unicode_version)
+  settings <- .normalize_settings(check_hyphens, use_std3, verify_dns_length,
+                                  cap_label_length, unicode_version)
   data.frame(
-    profile = .normalization_profile_token(
-      check_hyphens, use_std3, verify_dns_length, version,
-      normalization_unicode_version_cpp(), cap_label_length
-    ),
-    unicode_version = version,
+    profile = .normalization_profile_token(settings),
+    unicode_version = settings$unicode_version,
     idna = "uts46",
     transitional = FALSE,
-    use_std3 = use_std3,
-    check_hyphens = check_hyphens,
+    use_std3 = settings$use_std3,
+    check_hyphens = settings$check_hyphens,
     check_bidi = TRUE,
     check_joiners = TRUE,
-    verify_dns_length = verify_dns_length,
-    label_length_cap = normalization_label_length_limit_cpp(cap_label_length),
+    verify_dns_length = settings$verify_dns_length,
+    label_length_cap = normalization_label_length_limit_cpp(settings),
     # Normalization always uses the in-tree Punycode transform, so the
     # mapping/NFC/validation pipeline is independent of whether libidn2 is
     # present (contract section 6).

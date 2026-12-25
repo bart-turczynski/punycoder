@@ -219,7 +219,13 @@ error, never a fall back. A non-default selection appends `+unicode-<version>`
 to the `profile` token, so a call at the pin yields the bare token. Moving the
 pin itself is a deliberate, reviewed behavior change that also increments the
 token's `-vN` revision, because the bare token is default-relative — see
-ADR-004, ADR-017, and `dev/normalization-contract.md` §3 and §8.
+ADR-004, ADR-017, and `dev/normalization-contract.md` §3 and §8. The revision,
+`kProfileRevision`, stands next to the pin, and a test pins the two as a pair.
+
+The settings of a call are one value, made and checked by
+`.normalize_settings()` in `R/helpers.R`. `host_normalize()` hands it to C++ and
+`normalization_profile_info()` describes it, so a new setting is one entry there
+and one in `NormalizeOptions`.
 
 The four accessors that profile hot — combining class, UTS #46 mapping,
 decomposition, `Bidi_Class` — are **two-stage tries**: `STAGE2[(STAGE1[cp >>
