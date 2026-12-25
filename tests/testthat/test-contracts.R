@@ -91,14 +91,12 @@ test_that("the label cap is 1024 octets", {
 test_that("oversized labels are bounded in both strict and non-strict mode", {
   # A crafted xn-- label far beyond the 63-octet DNS limit must not drive the
   # O(n^2) reference decoder into a quadratic-time / unbounded-allocation DoS.
-  # The length cap fires regardless of the strict flag.
-  oversized <- paste0("xn--", strrep("a", 5e5))
+  # The length cap fires regardless of the strict flag. Each digit after the
+  # last hyphen inserts before nearly all the letters: seconds of decoding.
+  oversized <- paste0("xn--", strrep("a", 2.5e5), "-", strrep("a", 2.5e5))
 
-  elapsed <- system.time(
-    result <- puny_decode(oversized, strict = FALSE)
-  )[["elapsed"]]
+  expect_lt(cpu_seconds(result <- puny_decode(oversized, strict = FALSE)), 1)
   expect_true(is.na(result))
-  expect_lt(elapsed, 1)
 
   expect_error(
     puny_decode(oversized, strict = TRUE),
