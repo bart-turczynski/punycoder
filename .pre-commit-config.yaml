@@ -42,20 +42,21 @@ repos:
       # README.Rmd, which is authored and stays covered.
       #
       # R/RcppExports.R and src/RcppExports.cpp are written by
-      # Rcpp::compileAttributes(); src/unicode_tables_*.{h,cpp} by
-      # data-raw/generate_unicode_tables.R. Both emit a trailing blank line that
+      # Rcpp::compileAttributes(); src/unicode_tables.{h,cpp} and
+      # src/unicode_versions.cpp by data-raw/generate_unicode_tables.R. They
+      # may emit a trailing blank line that
       # end-of-file-fixer strips and the next regeneration restores (measured:
       # strip R/RcppExports.R, re-run compileAttributes(), the file is byte
       # identical to HEAD again). For the Unicode tables it is worse than churn:
       # AGENTS.md makes "re-run the generator, confirm git diff src/ is empty"
-      # the proof that adding a table set did not perturb the shipped ones, and
+      # the proof that the committed tables are what the script writes, and
       # a fixer-edited file makes that check red for a reason unrelated to the
       # data.
       #
       # .fleet-ci/ is fleet-ci's bin/vendor output, which seor's fleet checker
       # requires byte for byte; re-run bin/vendor rather than editing it.
       - id: end-of-file-fixer
-        exclude: &fixer-excludes '^(\.fleet-ci/|inst/testdata/|README\.md$|R/RcppExports\.R$|src/RcppExports\.cpp$|src/unicode_tables_.*\.(h|cpp)$)'
+        exclude: &fixer-excludes '^(\.fleet-ci/|inst/testdata/|README\.md$|R/RcppExports\.R$|src/RcppExports\.cpp$|src/unicode_(tables|versions)\.(h|cpp)$)'
       - id: trailing-whitespace
         exclude: *fixer-excludes
       - id: check-merge-conflict
@@ -71,8 +72,8 @@ repos:
   # skips dotfiles unless given --check-hidden, so .bestpractices.json is
   # skipped either way; it is listed so the intent survives a flag change.
   # Excluded: man/ (roxygen output; fix the roxygen source), the vendored
-  # conformance vectors in inst/testdata/, src/unicode_tables_* (generated
-  # from the upstream UCD), .bestpractices.json (mirrors the live
+  # conformance vectors in inst/testdata/, src/unicode_tables.* and
+  # src/unicode_versions.cpp (generated from the upstream UCD), .bestpractices.json (mirrors the live
   # bestpractices.dev entry), and .fleet-ci/ (fleet-ci's bin/vendor output).
   # roxygen2::roxygenise needs no allow-list: the en-GB_to_en-US dictionary
   # has no entry for it.
@@ -83,7 +84,7 @@ repos:
         name: codespell (British spellings, en-GB_to_en-US; SEOR-xtmnpmae)
         args: [--builtin, en-GB_to_en-US]
         stages: [pre-commit, pre-push]
-        exclude: '^(\.fleet-ci/|man/|inst/testdata/|src/unicode_tables_.*\.(h|cpp)$|\.bestpractices\.json$)'
+        exclude: '^(\.fleet-ci/|man/|inst/testdata/|src/unicode_(tables|versions)\.(h|cpp)$|\.bestpractices\.json$)'
   - repo: local
     hooks:
       # CITATION.cff's version: and .zenodo.json's "version" must name the

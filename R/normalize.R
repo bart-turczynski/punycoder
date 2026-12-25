@@ -12,7 +12,7 @@
 #' See [normalization_profile_info()] for the machine-readable identity of the
 #' profile a given call applies.
 #'
-#' A build ships one or more Unicode table sets and pins one of them as the
+#' A build ships one or more Unicode versions and pins one of them as the
 #' default; `unicode_version` selects among them and [unicode_versions()] lists
 #' what is available. Naming a version the build does not ship is an error, not
 #' a fall back to the default — a silent fallback would let a caller record a
@@ -59,7 +59,7 @@
 #'   section 4.1, criterion 4).
 #' @param use_std3 Logical scalar. When `TRUE` (the default) `UseSTD3ASCIIRules`
 #'   restricts ASCII to letters, digits, and hyphen. `FALSE` admits other ASCII
-#'   (e.g. `"_"`) that the selected Unicode table set marks
+#'   (e.g. `"_"`) that the selected Unicode version marks
 #'   STD3-disallowed-but-valid.
 #' @param verify_dns_length Logical scalar. When `TRUE` (the default) each
 #'   A-label must be 1-63 octets and the whole host <= 253, so an empty label
@@ -72,7 +72,7 @@
 #'   result normalizes to itself under the same arguments. The
 #'   empty string and `"."` then convert to themselves, matching the
 #'   IdnaTestV2 rows for them, whose only errors are the `VerifyDnsLength` ones.
-#' @param unicode_version Character scalar naming a Unicode table set this build
+#' @param unicode_version Character scalar naming a Unicode version this build
 #'   ships, or `NULL` (the default) for the pinned one. See
 #'   [unicode_versions()]. An unshipped version is an error.
 #' @param cap_label_length Logical scalar. When `TRUE` (the default) an A-label,
@@ -84,7 +84,7 @@
 #'   host may hold empty labels, and may be `""` (for empty input, or input
 #'   that maps to nothing, such as a soft hyphen) or `"."`.
 #' @seealso [normalization_profile_info()] for the profile identity,
-#'   [unicode_versions()] for the table sets available,
+#'   [unicode_versions()] for the versions available,
 #'   [puny_encode()] for the lower-level RFC 3492 transform.
 #' @examples
 #' host_normalize(c("Example.COM", "m\u00FCnchen.de", "example.com."))
@@ -113,12 +113,12 @@ host_normalize <- function(x, check_hyphens = TRUE, use_std3 = TRUE,
 #' @export
 host_normalise <- host_normalize
 
-#' Unicode table sets available in this build
+#' Unicode versions available in this build
 #'
 #' punycoder vendors its Unicode data (combining classes, decompositions, UTS
 #' #46 mapping and status, `Bidi_Class`, `Joining_Type`) as generated tables
 #' compiled into the package, and a build can carry more than one version at
-#' once. This reports the versions it carries, in registration order.
+#' once. This reports the versions it carries, oldest first.
 #'
 #' Which one [host_normalize()] uses by default is the *pinned* version, and it
 #' is reported by `normalization_profile_info()$unicode_version` rather than
@@ -155,7 +155,7 @@ unicode_versions <- function() {
 #'
 #' @param check_hyphens,use_std3,verify_dns_length Logical scalars selecting the
 #'   flag set to report. Each defaults to `TRUE` (the strict profile).
-#' @param unicode_version Character scalar naming a Unicode table set this build
+#' @param unicode_version Character scalar naming a Unicode version this build
 #'   ships, or `NULL` (the default) for the pinned one — pass the same value
 #'   given to [host_normalize()]. The `unicode_version` column reports the
 #'   resolved version, so calling with no arguments still reports the pin.

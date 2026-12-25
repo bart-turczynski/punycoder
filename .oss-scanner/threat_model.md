@@ -52,7 +52,7 @@ Most important (native code parsing untrusted bytes):
 - `src/punycoder_backend.cpp`: the libidn2 adapter (buffer sizing and retry
   around `idn2_punycode_encode/decode`) and fallback selection.
 - `src/exports.cpp`: the Rcpp boundary, NA and error handling.
-- `src/unicode_tables_{16,17}_0_0.{h,cpp}`: generated two-stage tries and
+- `src/unicode_tables.{h,cpp}`: generated two-stage tries and
   range tables indexed by code point. Out-of-bounds indexing for any code
   point up to U+10FFFF is in scope; the data itself is generated from the UCD.
 
@@ -157,7 +157,7 @@ Documented design choices, not bugs:
 
 Patches: minimal C++ or R fixes in the package's style (core declarations in
 `src/punycoder_core.h`, those for `xn--` labels in `src/punycoder_label.h`, `#ifdef PUNYCODER_USE_LIBIDN2` only in
-`src/punycoder_backend.cpp`, never hand-edit `src/unicode_tables_*` or
+`src/punycoder_backend.cpp`, never hand-edit `src/unicode_tables.*`, `src/unicode_versions.cpp` or
 `*RcppExports*`; fix the generator in `data-raw/` instead). Add a `testthat`
 regression test next to the existing tests for that area
 (`tests/testthat/test-normalize.R`, `test-encoding.R`, `test-contracts.R`,

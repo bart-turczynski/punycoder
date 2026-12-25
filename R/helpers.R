@@ -102,7 +102,7 @@
 #' Resolve and validate a requested Unicode version
 #'
 #' `NULL` means the version this build pins, which is the only implicit answer
-#' allowed. Anything else must name a table set the build actually shipped: an
+#' allowed. Anything else must name a version the build actually shipped: an
 #' unsupported version is a hard error listing what is available, never a silent
 #' fall back to the default. Silent fallback would let a caller record a
 #' reproducibility key describing a normalization that never ran, which is the
@@ -315,17 +315,15 @@
   compare_backends_cpp(.as_utf8(x), mode, strict)
 }
 
-# Internal table-set metadata: the registry strings, the strings the table units
-# report about themselves, the pinned default and the profile revision that goes
-# with it. The public unicode_versions() exposes only the first of those; the
-# second exists for the facade-wiring test.
+# The shipped Unicode versions, the version that the tables say they are of (for
+# a test), the pinned default and the profile revision that goes with it. The
+# public unicode_versions() exposes only the first of those.
 #
 # Memoized because .resolve_unicode_version() consults it on every
-# host_normalize() call, and the answer is fixed at build time -- it is a
-# property of which table units were compiled in, so nothing in a session can
-# change it. Measured at ~0.75us per call, which is ~19% of a single-host
-# host_normalize(); invisible on a vectorized call and not on a loop over
-# scalars. The cache is per session, filled on first use rather than in
+# host_normalize() call, and the answer is fixed at build time, so nothing in a
+# session can change it. Measured at ~0.75us per call, which is ~19% of a
+# single-host host_normalize(); invisible on a vectorized call and not on a loop
+# over scalars. The cache is per session, filled on first use rather than in
 # .onLoad(), so it cannot run before the shared object is loaded.
 # @keywords internal
 # @noRd
@@ -348,12 +346,11 @@
   encode_call_count_cpp()
 }
 
-# Internal hook used by tests: Unicode NFC of each string under the tables of
-# one shipped version, without the mapping and validation host_normalize()
-# wraps around it (#13).
+# Internal hook used by tests: Unicode NFC of each string, without the mapping
+# and validation host_normalize() wraps around it (#13).
 # @keywords internal
 # @noRd
-.nfc <- function(x, unicode_version) {
+.nfc <- function(x) {
   .assert_character(x)
-  nfc_cpp(.as_utf8(x), unicode_version)
+  nfc_cpp(.as_utf8(x))
 }

@@ -742,7 +742,7 @@ test_that("normalization_profile_info reports the ratified profile identity", {
   expect_identical(info$profile, "uts46-nontransitional-std3-v6")
   # Hardcoded on purpose: the pin is profile identity, so moving it must be a
   # deliberate edit here and in dev/normalization-contract.md, never something a
-  # newly compiled-in table set can do on its own (ADR-016, ADR-017).
+  # newly shipped version can do on its own (ADR-016, ADR-017).
   expect_identical(info$unicode_version, "17.0.0")
   expect_identical(info$idna, "uts46")
   expect_false(info$transitional)
@@ -849,7 +849,7 @@ test_that("normalization_profile_info validates its flag arguments", {
 })
 
 # --- Unicode table fast paths (PUNY-zgaqusnu) -------------------------------
-# The seven table accessors in src/unicode_tables_16_0_0.cpp answer ASCII
+# The seven table accessors in src/unicode_tables.cpp answer ASCII
 # without a binary search: two tables that cover ASCII (UTS-46 mapping,
 # Bidi_Class) via a 128-entry direct index, the rest via a bounds test against
 # their own first/last listed code point. Every one of those constants and

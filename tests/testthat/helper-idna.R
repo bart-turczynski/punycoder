@@ -4,9 +4,7 @@
 
 # One vendored corpus per shipped Unicode version, so each engine is checked
 # against the expectations published WITH it (PUNY-qfautzhz). The filename holds
-# the DOTTED version exactly as unicode_versions() returns it -- no tag
-# translation at the call site. (The C++ side uses an underscore form,
-# unicode_tables_16_0_0.cpp, only because a C++ identifier cannot hold a dot.)
+# the version exactly as unicode_versions() returns it.
 idna_fixture_path <- function(version) {
   system.file("testdata", sprintf("IdnaTestV2-%s.txt", version),
               package = "punycoder")

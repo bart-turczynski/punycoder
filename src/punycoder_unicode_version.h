@@ -1,43 +1,51 @@
-// The Unicode table versions this build ships.
+// The Unicode versions this build ships, and the two things that depend on
+// which one a call asks for.
 //
-// PUNYCODER_UNICODE_VERSIONS is the single source of truth: the enum below, the
-// version strings, the explicit template instantiations in punycoder_nfc.cpp
-// and punycoder_normalize.cpp, and the dispatch switch in host_normalize_one()
-// are all expansions of this one list.
-//
-// The third column names a facade TYPE, but this header includes no table
-// header and does not need to: a macro argument is only a token sequence until
-// something expands it. A translation unit that wants the enum and the strings
-// expands the list with an X that drops the third column and never looks the
-// name up. Only the two units that instantiate the pipeline expand the facade
-// column, and they include unicode_tables_registry.h to resolve it. That is
-// what keeps the generated table headers leaves, and what keeps a version bump
-// from recompiling exports.cpp.
+// One set of tables ships, that of the newest version (unicode_tables.h). An
+// older version is that set and a short list of differences (ADR-021):
+// characters that came later, and characters whose Bidi_Class was another one.
+// data-raw/generate_unicode_tables.R writes the lists, src/unicode_versions.cpp,
+// and checks each against the older version's own data for every code point.
 #ifndef PUNYCODER_UNICODE_VERSION_H
 #define PUNYCODER_UNICODE_VERSION_H
 
 #include <cstddef>
+#include <cstdint>
+#include <vector>
 
 namespace punycoder {
 
-//        X(enumerator, version string, facade type)
-#define PUNYCODER_UNICODE_VERSIONS(X)                \
-    X(v16_0_0, "16.0.0", ::punycoder::u16::Tables)   \
-    X(v17_0_0, "17.0.0", ::punycoder::u17::Tables)
+namespace ucd {
+enum class BidiClass : uint8_t;  // unicode_tables.h
+}
 
-enum class UnicodeVersion {
-#define PUNYCODER_UV_ENUMERATOR(name, str, facade) name,
-    PUNYCODER_UNICODE_VERSIONS(PUNYCODER_UV_ENUMERATOR)
-#undef PUNYCODER_UV_ENUMERATOR
+struct CodePointRange {
+    uint32_t first, last;
 };
 
-// The version used when a caller does not choose one. Named explicitly rather
-// than derived from the ends of the list: the newest shipped table set is not
-// automatically the default, and promoting one is a deliberate edit here.
-// Moving this pin is a reviewed behavior change under section 8 of
-// dev/normalization-contract.md, and it increments kProfileRevision too
-// (ADR-017).
-constexpr UnicodeVersion kDefaultUnicodeVersion = UnicodeVersion::v17_0_0;
+struct BidiDifference {
+    uint32_t cp;
+    ucd::BidiClass value;
+};
+
+struct UnicodeVersion {
+    const char* name;             // "16.0.0"
+    const CodePointRange* later;  // characters that came later, sorted
+    std::size_t later_count;
+    const BidiDifference* bidi;  // characters with another Bidi_Class then
+    std::size_t bidi_count;
+};
+
+// Oldest first. The last one is the version of the tables: no differences.
+extern const UnicodeVersion UNICODE_VERSIONS[];
+extern const std::size_t UNICODE_VERSION_COUNT;
+
+// The version used when a caller does not choose one. Named explicitly: the
+// newest shipped version is not automatically the default, and promoting one is
+// a deliberate edit here. Moving this pin is a reviewed behavior change under
+// section 8 of dev/normalization-contract.md, and it increments
+// kProfileRevision too (ADR-017).
+constexpr const char* kDefaultUnicodeVersion = "17.0.0";
 
 // The N of the "-vN" in normalization_profile_info()$profile. It goes up by one
 // with every change to what the calls behind an existing token answer, a move of
@@ -45,15 +53,15 @@ constexpr UnicodeVersion kDefaultUnicodeVersion = UnicodeVersion::v17_0_0;
 // section 3, ADR-018).
 constexpr int kProfileRevision = 6;
 
-// Version string ("16.0.0") for v, or "" if v is not a shipped version.
-const char* unicode_version_string(UnicodeVersion v) noexcept;
+// The shipped version of that name, or nullptr.
+const UnicodeVersion* find_unicode_version(const char* name) noexcept;
 
-// Parse a version string into out; false (leaving out untouched) if unshipped.
-bool unicode_version_from_string(const char* s, UnicodeVersion& out) noexcept;
-
-// Enumerate the shipped versions, so callers need not restate the list.
-std::size_t unicode_version_count() noexcept;
-UnicodeVersion unicode_version_at(std::size_t i) noexcept;
+// True if one of cps is a character that came after the version. There it is
+// unassigned, and so disallowed (UTS #46 section 5). A name that passes this
+// needs no other check of the version than bidi_class_in(): no character of the
+// version maps, decomposes or composes to a later one.
+bool has_later_character(const std::vector<uint32_t>& cps,
+                         const UnicodeVersion& version) noexcept;
 
 }  // namespace punycoder
 

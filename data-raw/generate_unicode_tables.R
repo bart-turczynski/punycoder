@@ -1,84 +1,75 @@
 #!/usr/bin/env Rscript
 #
-# Generate the vendored Unicode data tables that punycoder's in-tree
-# canonical-host normalization depends on (NFC + UTS-46), for ONE Unicode
-# version. See dev/normalization-contract.md (section 0, decision 3).
+# Generate the vendored Unicode data that punycoder's in-tree canonical-host
+# normalization depends on (NFC + UTS-46). See dev/normalization-contract.md
+# (section 0, decision 3).
 #
-# Run from the package root, naming the version explicitly:
+# Run from the package root, naming every version the package ships:
 #
-#   Rscript data-raw/generate_unicode_tables.R 17.0.0
+#   Rscript data-raw/generate_unicode_tables.R 17.0.0 16.0.0
 #
-# The version is a REQUIRED argument and this script holds no default. It used
+# The newest version gets a full set of tables, src/unicode_tables.{h,cpp}. An
+# older one is that set plus a list of differences (ADR-021), and the lists go
+# to src/unicode_versions.cpp, which is also the list of shipped versions. The
+# script checks each list against the older version's own data, for every code
+# point and every property, and writes nothing if one of them is off.
+#
+# The versions are REQUIRED arguments and this script holds no default. It used
 # to rest at a hardcoded value, which meant a maintainer who ran it without
 # first editing that line silently regenerated whatever the last person had
 # restored -- by the time the pin moved to 17.0.0 that was the OLD table set
 # (PUNY-ktgyxlqd). A required argument has no resting value to go stale.
 #
-# This script emits ONE version per run, unlike data-raw/fetch_idna_fixtures.R,
-# which loops over the shipped set. That asymmetry is deliberate rather than an
-# oversight: this file emits C++ from multi-line string templates whose leading
-# whitespace is part of the generated output, so a loop wrapping the body would
-# re-indent those templates and change what is emitted. Regenerating every
-# shipped set is therefore one invocation per version -- see AGENTS.md.
+# Network access happens HERE, at generation time only. The generated C++ is
+# committed; the package never downloads anything at build or run time.
+# Downloaded UCD files are cached under data-raw/.ucd-cache/<version>/
+# (git-ignored) -- keyed by version, because the file NAMES are identical across
+# versions and a flat cache would silently serve one version's UnicodeData.txt
+# to another version's run.
 #
-# Network access happens HERE, at generation time only. The generated C++
-# (src/unicode_tables_<version>.{h,cpp}) is committed; the package never
-# downloads anything at build or run time. Downloaded UCD files are cached under
-# data-raw/.ucd-cache/<version>/ (git-ignored) -- keyed by version, because the
-# file NAMES are identical across versions and a flat cache would silently serve
-# one version's UnicodeData.txt to another version's run.
-#
-# This pass emits the tables needed by NFC (PSLR-pzeeruwe), UTS-46 mapping +
-# label validation (PSLR-pwwtqowh), and the CheckBidi/CheckJoiners label rules
+# The tables are those needed by NFC (PSLR-pzeeruwe), UTS-46 mapping + label
+# validation (PSLR-pwwtqowh), and the CheckBidi/CheckJoiners label rules
 # (PSLR-izaqpicn): canonical combining class, canonical decomposition
 # (recursively expanded), canonical composition, the UTS-46 mapping/status
 # table, the combining-mark set (for the V6 "label must not begin with a
 # combining mark" rule), and the Bidi_Class + Joining_Type properties (for
 # RFC 5893 CheckBidi and IDNA2008 ContextJ CheckJoiners).
 
-# The Unicode versions this repo ships a table set for, kept in sync with
-# PUNYCODER_UNICODE_VERSIONS in src/punycoder_unicode_version.h -- i.e. with
-# what unicode_versions() reports -- exactly as data-raw/fetch_idna_fixtures.R
-# is. This list is NOT a filter: any well-formed version can be generated, which
-# is how a set gets ADDED. It only drives the usage message, so the maintainer
-# is told what the repo currently ships without having to go read the header.
-shipped_versions <- c("16.0.0", "17.0.0")
-
-args <- commandArgs(trailingOnly = TRUE)
-if (length(args) != 1L) {
+versions <- commandArgs(trailingOnly = TRUE)
+versions_file <- file.path("src", "unicode_versions.cpp")
+if (!length(versions)) {
+  shipped <- readLines(versions_file)
+  shipped <- regmatches(shipped, regexpr('(?<=^  \\{")[0-9.]+', shipped,
+                                         perl = TRUE))
   stop(sprintf(paste0(
-    "exactly one Unicode version is required, got %d.\n",
-    "  usage: Rscript data-raw/generate_unicode_tables.R <unicode-version>\n",
-    "  currently shipped: %s\n",
-    "  regenerate every shipped set with one invocation each, then confirm\n",
-    "  `git diff src/` is empty for the sets you did not intend to change."),
-    length(args), toString(shipped_versions)), call. = FALSE)
+    "name every Unicode version to ship.\n",
+    "  usage: Rscript data-raw/generate_unicode_tables.R <version> ...\n",
+    "  currently shipped: %s"), toString(shipped)), call. = FALSE)
 }
-
-unicode_version <- args[[1L]]
 
 # A typo here would otherwise be caught only by a 404 partway through the
 # downloads, after the cache directory for the bogus version had been created.
-if (!grepl("^[0-9]+\\.[0-9]+\\.[0-9]+$", unicode_version)) {
+is_version <- grepl("^[0-9]+\\.[0-9]+\\.[0-9]+$", versions)
+if (!all(is_version)) {
   stop(sprintf("'%s' is not a Unicode version of the form MAJOR.MINOR.PATCH",
-               unicode_version), call. = FALSE)
+               versions[!is_version][[1L]]), call. = FALSE)
 }
 
-message(sprintf("generating Unicode %s table set%s", unicode_version,
-                if (unicode_version %in% shipped_versions) "" else " (NEW)"))
+versions <- unique(versions)
+versions <- versions[order(numeric_version(versions))]
+unicode_version <- versions[[length(versions)]]
+older_versions <- setdiff(versions, unicode_version)
+message(sprintf("generating the tables of Unicode %s%s", unicode_version,
+                if (length(older_versions)) {
+                  paste(" and the differences of", toString(older_versions))
+                } else {
+                  ""
+                }))
 
-# Everything the emitted C++ is NAMED after is derived from that one string, in
-# the same derived-not-hand-written spirit as ADR-011/ADR-012: the version comes
-# in from the command line and nothing else changes, and two versions can be
-# emitted side by side without colliding.
-version_tag <- gsub(".", "_", unicode_version, fixed = TRUE)  # 16.0.0 -> 16_0_0
-version_major <- sub("\\..*$", "", unicode_version)           # 16.0.0 -> 16
-table_stem <- sprintf("unicode_tables_%s", version_tag)
-table_ns <- sprintf("u%s", version_major)
-stem_upper <- chartr(
-  paste(letters, collapse = ""), paste(LETTERS, collapse = ""), table_stem
-)
-guard <- sprintf("PUNYCODER_%s_H", stem_upper)
+# One full set ships at a time, so nothing below is named after its version.
+table_stem <- "unicode_tables"
+table_ns <- "ucd"
+guard <- "PUNYCODER_UNICODE_TABLES_H"
 
 # ---------------------------------------------------------------------------
 # Loading: load_version() reads the files of one Unicode version.
@@ -241,13 +232,13 @@ read_normalization_props <- function(version) {
 # The canonical composition pairs a + b = c, sorted by a, then b. A singleton
 # decomposition never composes.
 composition_pairs <- function(canon_decomp, excluded) {
-  c <- as.integer(names(canon_decomp))
-  is_pair <- lengths(canon_decomp) == 2L & !c %in% excluded
+  composite <- as.integer(names(canon_decomp))
+  is_pair <- lengths(canon_decomp) == 2L & !composite %in% excluded
   pairs <- vapply(canon_decomp[is_pair], identity, integer(2))
   ord <- order(pairs[1L, ], pairs[2L, ])
   list(
     comp_a = unname(pairs[1L, ord]), comp_b = unname(pairs[2L, ord]),
-    comp_c = c[is_pair][ord]
+    comp_c = composite[is_pair][ord]
   )
 }
 
@@ -321,9 +312,10 @@ load_version <- function(version) {
   )
 }
 
-# The rest of this script works on this version's data under the names that
-# load_version() gives it: ccc_ranges, idna_lo and so on.
-invisible(list2env(load_version(unicode_version), environment()))
+# The rest of this script works on the newest version's data under the names
+# that load_version() gives it: ccc_ranges, idna_lo and so on.
+newest <- load_version(unicode_version)
+invisible(list2env(newest, environment()))
 
 max_cp <- 0x10FFFFL
 n_cp <- max_cp + 1L
@@ -640,6 +632,129 @@ if (length(bad_b)) {
 }
 
 # ---------------------------------------------------------------------------
+# Older versions as differences from the newest one (ADR-021).
+#
+# Unicode never removes a character and rarely changes one. So an older version
+# is the newest one's tables without the characters that came later, and with
+# another value for the few characters that have changed since. The C++ turns
+# that into one check: a character that came later is unassigned in the older
+# version, and so disallowed (UTS #46 section 5). A name that holds one is
+# refused before any table is asked about it. That is right only if no other
+# character leads to a later one, which is checked here too.
+#
+# Bidi_Class is the one property with a list of changed characters, because it
+# is the only one that has needed it. A change in another property stops this
+# script: give that property a list as well, or drop the older version.
+# ---------------------------------------------------------------------------
+
+# Every property the package reads, with the value of an unlisted code point.
+unlisted <- list(
+  "combining class" = 0L, "combining mark" = 0L, Bidi_Class = 0L,
+  Joining_Type = 0L, NFC_Quick_Check = 0L, "canonical decomposition" = "",
+  "canonical composition" = "", "UTS #46 status and mapping" = "4:"
+)
+
+# Those properties for one version, each as one value per code point.
+facts <- function(u) {
+  number <- function(ranges) {
+    value_space(ranges$lo, ranges$hi, ranges$value, 0L)
+  }
+  text <- function(seqs) vapply(seqs, paste, character(1), collapse = " ")
+  at <- function(cps, value) value_space(cps, cps, value, "")
+  out <- list(
+    number(u$ccc_ranges), number(u$mark_ranges), number(u$bidi_ranges),
+    number(u$joining_ranges),
+    value_space(u$qc_lo, u$qc_hi, u$qc_val, 0L),
+    at(as.integer(names(u$full_decomp)), text(u$full_decomp)),
+    at(u$comp_c, paste(u$comp_a, u$comp_b)),
+    value_space(u$idna_lo, u$idna_hi,
+                paste0(u$idna_status, ":", text(u$idna_map)), "4:")
+  )
+  names(out) <- names(unlisted)
+  out
+}
+
+is_assigned <- function(u) {
+  value_space(u$assigned$lo, u$assigned$hi, rep(TRUE, nrow(u$assigned)), FALSE)
+}
+
+points <- function(is_in) which(is_in) - 1L
+
+refuse <- function(version, why, cps) {
+  stop(sprintf("Unicode %s can't be a list of differences: %s (%s)", version,
+               why, toString(sprintf("U+%04X", head(cps, 5L)))), call. = FALSE)
+}
+
+# What the C++ makes of the newest tables and the list `d`.
+replay <- function(d, new_facts) {
+  later <- value_space(d$later$lo, d$later$hi, rep(TRUE, nrow(d$later)), FALSE)
+  out <- Map(function(value, default) {
+    value[later] <- default
+    value
+  }, new_facts, unlisted)
+  out$Bidi_Class[d$bidi$cp + 1L] <- d$bidi$value
+  out
+}
+
+# Stops if some character that the older version has leads to one that came
+# later: by its mapping, its decomposition, or a composition.
+check_closed <- function(version, old, later) {
+  is_later <- function(cp) later[cp + 1L]
+  made <- unlist(list(old$idna_map, old$full_decomp, old$comp_c))
+  if (any(is_later(made))) {
+    refuse(version, "a character leads to a later one", made[is_later(made)])
+  }
+  # A pair of older characters that only the newest version composes.
+  new_pair <- with(newest, {
+    is_later(comp_c) & !is_later(comp_a) & !is_later(comp_b)
+  })
+  if (any(new_pair)) {
+    refuse(version, "a pair composes to a later one", newest$comp_c[new_pair])
+  }
+}
+
+# The list for one older version, checked against that version's own data.
+differences <- function(version, new_facts, new_assigned) {
+  old <- load_version(version)
+  old_facts <- facts(old)
+  old_assigned <- is_assigned(old)
+  if (any(old_assigned & !new_assigned)) {
+    refuse(version, "characters are gone", points(old_assigned & !new_assigned))
+  }
+  later <- new_assigned & !old_assigned
+  check_closed(version, old, later)
+
+  changed <- points(!later & new_facts$Bidi_Class != old_facts$Bidi_Class)
+  later <- points(later)
+  d <- list(
+    version = version,
+    later = coalesce(later, later, rep(1L, length(later))),
+    bidi = data.frame(cp = changed, value = old_facts$Bidi_Class[changed + 1L])
+  )
+
+  rebuilt <- replay(d, new_facts)
+  for (property in names(unlisted)) {
+    off <- points(rebuilt[[property]] != old_facts[[property]])
+    if (length(off)) refuse(version, paste(property, "changed"), off)
+  }
+  # Eight bytes a row, so 2 KB, against about 250 KB for a set of tables. Past
+  # that, ask whether the version is still worth its place.
+  rows <- nrow(d$later) + nrow(d$bidi)
+  if (rows > 256L) {
+    stop(sprintf("the list for Unicode %s has %d rows", version, rows))
+  }
+  message(sprintf(
+    "Unicode %s: %d characters came later, in %d ranges; %d changed Bidi_Class",
+    version, length(later), nrow(d$later), nrow(d$bidi)
+  ))
+  d
+}
+
+older <- if (length(older_versions)) {
+  lapply(older_versions, differences, facts(newest), is_assigned(newest))
+}
+
+# ---------------------------------------------------------------------------
 # Emit the C++ header and source.
 # ---------------------------------------------------------------------------
 hexlit <- function(x) sprintf("0x%X", x)
@@ -837,7 +952,7 @@ BidiClass bidi_class(uint32_t cp);
 // return U (Non_Joining), the property default.
 enum class JoiningType : uint8_t { U = 0, C, D, L, R, T };
 JoiningType joining_type(uint32_t cp);
-@FACADE@
+
 }  // namespace %s
 }  // namespace punycoder
 
@@ -845,74 +960,6 @@ JoiningType joining_type(uint32_t cp);
 ", unicode_version, guard, guard, table_ns, hexlit(comp_b_first),
   hexlit(comp_b_last), hexlit(nfc_inert_limit), table_ns, guard
 )
-
-# The version-agnostic handle on this table set. Every member is a typedef or an
-# inline forwarder, so a pipeline templated on `T` compiles to exactly what it
-# would have written by hand: composes_as_second() and nfc_inert() still inline
-# all the way to their compare (ADR-013, ADR-014), and the eight accessors to
-# the same direct call as before. Emitted per version rather than hoisted to a
-# shared header so each generated unit stays self-contained.
-#
-# Two things in here are load-bearing and easy to "tidy" into bugs:
-#
-#   1. Every body is FULLY QUALIFIED. Inside the struct the member name hides
-#      the namespace-scope one, so `return combining_class(cp);` is infinite
-#      recursion -- and -Winfinite-recursion is GCC 12+ only and misses the
-#      indirect case, so nothing would tell you.
-#   2. The typedefs come FIRST. A name used in a class body must mean the same
-#      thing throughout that body, so the aliases have to be declared before any
-#      member whose signature spells them.
-#
-# Inserted by substitution rather than as another %s: the sprintf above is
-# already order-sensitive across nine positional arguments.
-facade <- gsub("@NS@", table_ns, '
-// A version-agnostic handle on this table set, for pipeline code templated on
-// the table unit. Members forward to the accessors above and alias this
-// namespace\'s enums; all are implicitly inline, so the indirection is a
-// compile-time one only.
-struct Tables {
-  typedef ::punycoder::@NS@::IdnaStatus IdnaStatus;
-  typedef ::punycoder::@NS@::NfcQuickCheck NfcQuickCheck;
-  typedef ::punycoder::@NS@::BidiClass BidiClass;
-  typedef ::punycoder::@NS@::JoiningType JoiningType;
-
-  static const char *version() { return ::punycoder::@NS@::UNICODE_VERSION; }
-
-  static uint8_t combining_class(uint32_t cp) {
-    return ::punycoder::@NS@::combining_class(cp);
-  }
-  static const uint32_t *canonical_decomposition(uint32_t cp, uint32_t &len) {
-    return ::punycoder::@NS@::canonical_decomposition(cp, len);
-  }
-  static uint32_t canonical_compose(uint32_t a, uint32_t b) {
-    return ::punycoder::@NS@::canonical_compose(a, b);
-  }
-  static bool composes_as_second(uint32_t b) {
-    return ::punycoder::@NS@::composes_as_second(b);
-  }
-  static NfcQuickCheck nfc_quick_check(uint32_t cp) {
-    return ::punycoder::@NS@::nfc_quick_check(cp);
-  }
-  static bool nfc_inert(uint32_t cp) {
-    return ::punycoder::@NS@::nfc_inert(cp);
-  }
-  static IdnaStatus idna_lookup(uint32_t cp, const uint32_t *&map,
-                                uint32_t &len) {
-    return ::punycoder::@NS@::idna_lookup(cp, map, len);
-  }
-  static bool is_combining_mark(uint32_t cp) {
-    return ::punycoder::@NS@::is_combining_mark(cp);
-  }
-  static BidiClass bidi_class(uint32_t cp) {
-    return ::punycoder::@NS@::bidi_class(cp);
-  }
-  static JoiningType joining_type(uint32_t cp) {
-    return ::punycoder::@NS@::joining_type(cp);
-  }
-};
-', fixed = TRUE)
-
-header <- sub("@FACADE@", facade, header, fixed = TRUE)
 
 writeLines(header, sprintf("src/%s.h", table_stem))
 
@@ -1167,6 +1214,66 @@ src <- c(
 )
 
 writeLines(src, sprintf("src/%s.cpp", table_stem))
+
+# ---- Shipped versions and their differences ----
+array_name <- function(prefix, version) {
+  paste0(prefix, gsub(".", "_", version, fixed = TRUE))
+}
+
+emit_differences <- function(d) {
+  c(
+    sprintf("// Characters that came after Unicode %s.", d$version),
+    sprintf(
+      "const CodePointRange %s[] = {\n%s\n};",
+      array_name("LATER_THAN_", d$version),
+      chunk(sprintf("{%s, %s}", hexlit(d$later$lo), hexlit(d$later$hi)), 4L)
+    ),
+    if (nrow(d$bidi)) {
+      c(
+        sprintf("// Characters whose Bidi_Class was another one in %s.",
+                d$version),
+        sprintf(
+          "const BidiDifference %s[] = {\n%s\n};",
+          array_name("BIDI_OF_", d$version),
+          chunk(sprintf(
+            "{%s, ucd::BidiClass::%s}", hexlit(d$bidi$cp),
+            names(bidi_values)[match(d$bidi$value, bidi_values)]
+          ), 2L)
+        )
+      )
+    }
+  )
+}
+
+emit_version <- function(d) {
+  bidi <- if (nrow(d$bidi)) array_name("BIDI_OF_", d$version) else "nullptr"
+  sprintf('  {"%s", %s, %d, %s, %d},', d$version,
+          array_name("LATER_THAN_", d$version), nrow(d$later), bidi,
+          nrow(d$bidi))
+}
+
+writeLines(c(
+  "// Generated by data-raw/generate_unicode_tables.R. DO NOT EDIT BY HAND.",
+  "// The shipped Unicode versions, oldest first. The newest one is the tables",
+  "// in unicode_tables.cpp. An older one is those tables with the differences",
+  "// listed here, each checked against its own data for every code point.",
+  '#include "punycoder_unicode_version.h"',
+  '#include "unicode_tables.h"',
+  "",
+  "namespace punycoder {",
+  if (length(older)) {
+    c("namespace {", "", unlist(lapply(older, emit_differences)), "",
+      "}  // namespace")
+  },
+  "",
+  "const UnicodeVersion UNICODE_VERSIONS[] = {",
+  unlist(lapply(older, emit_version)),
+  sprintf('  {"%s", nullptr, 0, nullptr, 0},', unicode_version),
+  "};",
+  sprintf("const std::size_t UNICODE_VERSION_COUNT = %d;", length(versions)),
+  "",
+  "}  // namespace punycoder"
+), versions_file)
 
 message(sprintf(
   paste0(

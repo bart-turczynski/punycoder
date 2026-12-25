@@ -131,7 +131,7 @@ Selecting a non-default version is reflected in the profile token, so the identi
 normalization_profile_info(unicode_version = "16.0.0")$profile
 ```
 
-The argument defaults to `NULL`, which means the pinned version — deliberately not "the newest available", so adding a table set in a later release cannot silently change results under existing code. Naming a version the build does not ship is an error listing what is available, never a quiet fall back to the pin.
+The argument defaults to `NULL`, which means the pinned version — deliberately not "the newest available", so adding a version in a later release cannot silently change results under existing code. Naming a version the build does not ship is an error listing what is available, never a quiet fall back to the pin.
 
 See `?host_normalize` for the relaxable validation flags and the full profile parameters.
 

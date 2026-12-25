@@ -26,9 +26,8 @@ are normative; changing any of them follows section 8 versioning.
    UTS-46 + NFC data fixes the default `unicode_version = "17.0.0"`. Moving the
    *pin* is a behavior change requiring a punycoder release, a `-vN` profile
    revision bump, and a `pslr` compatibility review; it last moved from
-   `"16.0.0"` in 1.3.0 (ADR-017). A build may additionally ship other table
-   sets, which a caller selects per call (`host_normalize(unicode_version = )`);
-   that
+   `"16.0.0"` in 1.3.0 (ADR-017). A build may additionally ship other versions,
+   which a caller selects per call (`host_normalize(unicode_version = )`); that
    never moves the pin and never changes a default-path result. See sections 4
    and 7.
 
@@ -130,10 +129,10 @@ profile revision: any change to the parameters above, to the accept/reject or
 output of the algorithm in section 4, **or to the pinned Unicode version**,
 increments it.
 
-Selecting a non-default Unicode table set does **not** increment `-vN`: the
+Selecting a non-default Unicode version does **not** increment `-vN`: the
 parameters above are unchanged and the `unicode_version` column carries the
 difference. It appends `+unicode-<version>` to the token instead, on the same
-rule as a relaxed flag, so a token minted under one table set can never
+rule as a relaxed flag, so a token minted under one version can never
 `identical()`-match one minted under another. A call at the pinned default
 yields the bare token.
 
@@ -298,7 +297,7 @@ The pinned `unicode_version` is `"17.0.0"`, fixed at build time from the
 vendored UTS-46 + normalization data. There is exactly one *pinned* version per
 punycoder release, and it is what a no-argument call reports.
 
-A build may compile in further table sets; `unicode_versions()` lists them and
+A build may ship further versions; `unicode_versions()` lists them and
 `host_normalize(unicode_version = )` selects one. Passing the same value to
 `normalization_profile_info()` reports the identity of that exact call, so the
 version is reportable for the normalization that actually ran rather than only
@@ -318,15 +317,14 @@ recorded key describe a normalization that never happened.
   `cap_label_length = FALSE` (ADR-019), is not that change either: every
   existing token keeps its results, and the new profile gets its own tag
   (section 3).
-- **Adding** a table set to a build is not that change: the pin does not move,
+- **Adding** a version to a build is not that change: the pin does not move,
   no default-path result changes, and the existing `profile` token is unaffected.
   It is additive surface, reported by `unicode_versions()`.
-- A build ships the **current and the previous** Unicode version, not an
-  archive. When a new version is pinned, the version it displaces stays
-  selectable; the one before that is **deprecated for one release cycle** —
-  still shipped, still selectable, announced in `NEWS.md` — before it is
-  dropped. Removing a version is therefore never a surprise to a caller who
-  named it explicitly, and `unicode_versions()` is the check (ADR-017).
+- An older Unicode version ships as a list of differences from the newest one,
+  and gives exactly the answers that version's own tables would (ADR-021). It
+  stays selectable as long as the list stays exact and short. Removing a version
+  is announced in `NEWS.md` one release before it happens, and
+  `unicode_versions()` is the check for a caller who named it (ADR-017).
 - The relaxed flags (`check_hyphens`, `use_std3`, `verify_dns_length`), and
   `cap_label_length = FALSE` on top of `verify_dns_length = FALSE`, are
   monotone: relaxing any of them must never change a result the full profile

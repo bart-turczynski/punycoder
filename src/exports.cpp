@@ -12,6 +12,7 @@
 #include "punycoder_nfc.h"
 #include "punycoder_normalize.h"
 #include "punycoder_unicode_version.h"
+#include "unicode_tables.h"
 
 namespace {
 
@@ -88,8 +89,8 @@ punycoder::NormalizeOptions read_settings(const Rcpp::List& settings) {
     }
     const std::string version =
         Rcpp::as<std::string>(settings["unicode_version"]);
-    if (!punycoder::unicode_version_from_string(version.c_str(),
-                                                opts.unicode_version)) {
+    opts.unicode_version = punycoder::find_unicode_version(version.c_str());
+    if (opts.unicode_version == nullptr) {
         Rcpp::stop("Unsupported Unicode version: " + version);
     }
     return opts;
@@ -271,30 +272,21 @@ int normalization_label_length_limit_cpp(Rcpp::List settings) {
     return static_cast<int>(read_settings(settings).label_length_limit());
 }
 
-// Every shipped table set: the string the registry gives it, the string its own
-// table unit reports (see table_reported_version(), which is how a facade
-// paired with the wrong version is caught), which one is the pinned default, and
-// the profile revision that goes with that pin. Backs the exported
-// unicode_versions(), the profile token, and the actionable "shipped versions
-// are ..." half of an unsupported-version error.
+// The shipped Unicode versions, oldest first, the one that the tables say they
+// are of, which one is the pinned default, and the profile revision that goes
+// with that pin. Backs the exported unicode_versions(), the profile token, and
+// the actionable "shipped versions are ..." half of an unsupported-version error.
 //
 // [[Rcpp::export]]
 Rcpp::List unicode_versions_cpp() {
-    const std::size_t n = punycoder::unicode_version_count();
-    Rcpp::CharacterVector registry(n);
-    Rcpp::CharacterVector reported(n);
-
-    for (std::size_t i = 0; i < n; ++i) {
-        const punycoder::UnicodeVersion v = punycoder::unicode_version_at(i);
-        registry[i] = punycoder::unicode_version_string(v);
-        reported[i] = punycoder::table_reported_version(v);
+    Rcpp::CharacterVector shipped(punycoder::UNICODE_VERSION_COUNT);
+    for (std::size_t i = 0; i < punycoder::UNICODE_VERSION_COUNT; ++i) {
+        shipped[i] = punycoder::UNICODE_VERSIONS[i].name;
     }
-
     return Rcpp::List::create(
-        Rcpp::Named("version") = registry,
-        Rcpp::Named("reported") = reported,
-        Rcpp::Named("default") = std::string(punycoder::unicode_version_string(
-            punycoder::kDefaultUnicodeVersion)),
+        Rcpp::Named("version") = shipped,
+        Rcpp::Named("tables") = punycoder::ucd::UNICODE_VERSION,
+        Rcpp::Named("default") = punycoder::kDefaultUnicodeVersion,
         Rcpp::Named("revision") = punycoder::kProfileRevision
     );
 }
@@ -330,20 +322,13 @@ Rcpp::CharacterVector transform_limits_cpp(Rcpp::CharacterVector x, bool strict,
                              static_cast<std::size_t>(max_bytes));
 }
 
-// Test-only: NFC of each string under one shipped version's tables, so the
-// suite can check nfc() alone against Unicode's NormalizationTest file (#13).
+// Test-only: NFC of each string, so the suite can check nfc() alone against
+// Unicode's NormalizationTest files (#13).
 // host_normalize() cannot stand in for it: mapping runs first there, and most
 // of that file's strings are not hosts. Ill-formed UTF-8 is an error.
 //
 // [[Rcpp::export]]
-Rcpp::CharacterVector nfc_cpp(Rcpp::CharacterVector x,
-                              std::string unicode_version) {
-    punycoder::UnicodeVersion version = punycoder::kDefaultUnicodeVersion;
-    if (!punycoder::unicode_version_from_string(unicode_version.c_str(),
-                                                version)) {
-        Rcpp::stop("Unsupported Unicode version: " + unicode_version);
-    }
-
+Rcpp::CharacterVector nfc_cpp(Rcpp::CharacterVector x) {
     Rcpp::CharacterVector out(x.size());
     for (R_xlen_t i = 0; i < x.size(); ++i) {
         if (Rcpp::CharacterVector::is_na(x[i])) {
@@ -352,9 +337,7 @@ Rcpp::CharacterVector nfc_cpp(Rcpp::CharacterVector x,
         }
         const std::vector<uint32_t> cps =
             punycoder::utf8_to_codepoints(Rcpp::as<std::string>(x[i]));
-        out[i] = r_string(
-            punycoder::codepoints_to_utf8(punycoder::nfc_at_version(cps, version))
-        );
+        out[i] = r_string(punycoder::codepoints_to_utf8(punycoder::nfc(cps)));
     }
     return out;
 }
