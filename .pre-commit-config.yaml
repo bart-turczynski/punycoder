@@ -43,8 +43,8 @@ repos:
       #
       # R/RcppExports.R and src/RcppExports.cpp are written by
       # Rcpp::compileAttributes(); src/unicode_tables.{h,cpp} and
-      # src/unicode_versions.cpp by data-raw/generate_unicode_tables.R. They
-      # may emit a trailing blank line that
+      # src/unicode_versions.cpp by data-raw/generate_unicode_tables.R. They may
+      # emit a trailing blank line that
       # end-of-file-fixer strips and the next regeneration restores (measured:
       # strip R/RcppExports.R, re-run compileAttributes(), the file is byte
       # identical to HEAD again). For the Unicode tables it is worse than churn:
@@ -73,8 +73,9 @@ repos:
   # skipped either way; it is listed so the intent survives a flag change.
   # Excluded: man/ (roxygen output; fix the roxygen source), the vendored
   # conformance vectors in inst/testdata/, src/unicode_tables.* and
-  # src/unicode_versions.cpp (generated from the upstream UCD), .bestpractices.json (mirrors the live
-  # bestpractices.dev entry), and .fleet-ci/ (fleet-ci's bin/vendor output).
+  # src/unicode_versions.cpp (generated from the upstream UCD),
+  # .bestpractices.json (mirrors the live bestpractices.dev entry), and
+  # .fleet-ci/ (fleet-ci's bin/vendor output).
   # roxygen2::roxygenise needs no allow-list: the en-GB_to_en-US dictionary
   # has no entry for it.
   - repo: https://github.com/codespell-project/codespell

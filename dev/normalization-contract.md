@@ -328,10 +328,14 @@ recorded key describe a normalization that never happened.
   `unicode_versions()` is the check for a caller who named it (ADR-017).
 - A newer Unicode version accepts names with the characters it added, and gives
   every name that both versions accept the same value. One update so far also
-  changed characters that existed: in 18.0.0 the `Bidi_Class` of U+1B3A, U+1B3C
-  and U+1B42 (Balinese vowel signs) went from NSM to L. Only names with
-  right-to-left text notice. RFC 5893 now refuses these signs in a right-to-left
-  label (rule 2), and lets one end a left-to-right label after a symbol (rule 6).
+  changed a property the package reads for characters that existed: in 18.0.0 the
+  `Bidi_Class` of U+1B3A, U+1B3C and U+1B42 (Balinese vowel signs) went from NSM
+  to L. That changes answers only in names with right-to-left text. By RFC 5893
+  these signs are now refused in a right-to-left label (rule 2). In a
+  left-to-right label, one of them now counts as the letter that must end it
+  (rule 6), so a label may end in one after a character that is neither a letter
+  nor a digit, such as a symbol or a hyphen; other marks may stand between them
+  or follow.
 - The relaxed flags (`check_hyphens`, `use_std3`, `verify_dns_length`), and
   `cap_label_length = FALSE` on top of `verify_dns_length = FALSE`, are
   monotone: relaxing any of them must never change a result the full profile

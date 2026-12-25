@@ -261,16 +261,17 @@ test_that("three Balinese signs have the Bidi_Class of the version (#24)", {
   hosts <- c(
     paste0(alef, signs, alef),               # rule 2: no L beside right-to-left
     paste0(alef, signs),                     # the same
-    paste0("a", symbol, signs, ".", alef),   # rule 6: L must come last
+    paste0("a", symbol, signs, ".", alef),   # rule 6: a letter must come last
+    paste0("a-", signs, ".", alef),          # the same
     paste0("a", symbol, signs)               # no right-to-left text
   )
-  expect_length(hosts, 12L)
+  expect_length(hosts, 15L)
   hosts <- list(text = hosts, encoded = puny_encode(hosts, strict = FALSE))
   expect_false(anyNA(hosts$encoded))
 
   for (version in unicode_versions()) {
     is_l <- numeric_version(version) >= "18.0.0"
-    refused <- rep(c(is_l, is_l, !is_l, FALSE), each = 3L)
+    refused <- rep(c(is_l, is_l, !is_l, !is_l, FALSE), each = 3L)
     for (form in hosts) {
       out <- host_normalize(form, unicode_version = version)
       expect_identical(is.na(out), refused, info = version)

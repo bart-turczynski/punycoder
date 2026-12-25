@@ -22,8 +22,12 @@ nfc_fixture_path <- function(version) {
 # `parts`: the parts that have rows.
 # `part1`: the code points Part 1 lists, i.e. those that some normalization
 # form changes; every other code point must come back unchanged.
-nfc_load_test <- function(path) {
-  lines <- readLines(path, encoding = "UTF-8", warn = FALSE)
+# A version shipped without its file, or with another version's, is an error,
+# never a skip. The answers alone would not show another version's file.
+nfc_load_test <- function(version) {
+  lines <- readLines(nfc_fixture_path(version), encoding = "UTF-8",
+                     warn = FALSE)
+  stopifnot(lines[[1L]] == sprintf("# NormalizationTest-%s.txt", version))
   lines <- lines[!startsWith(lines, "#")]
   is_part <- startsWith(lines, "@")
   part <- lines[is_part][cumsum(is_part)][!is_part]

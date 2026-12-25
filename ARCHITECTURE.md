@@ -288,7 +288,9 @@ Grouped by concern; add tests to the matching file for any user-visible change:
 - **New Unicode version** → run `Rscript data-raw/generate_unicode_tables.R` with
   every version to ship, then `Rscript data-raw/fetch_idna_fixtures.R` for their
   conformance files (ADR-021), and add the SHA-256 of the new source files to
-  `data-raw/unicode-files.sha256`. Nothing else names a version but the pin.
+  `data-raw/unicode-files.sha256`. No code names a version but the pin; what else
+  does is `THIRD_PARTY_NOTICES.md`, `README.Rmd`, the vignettes and
+  `test-unicode-versions.R`.
 - **Unicode version bump** (which version is the pinned default) → move
   `kDefaultUnicodeVersion` and raise `kProfileRevision`;
   `normalization_profile_info()` reads both. Follow

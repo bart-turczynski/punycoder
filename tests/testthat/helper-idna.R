@@ -100,12 +100,14 @@ idna_load_v2 <- function(path) {
 }
 
 # The corpus of one shipped version, parsed once per run. A version shipped
-# without its corpus is an error, never a skip.
+# without its corpus, or with another version's, is an error, never a skip.
 .idna_corpora <- new.env(parent = emptyenv())
 idna_corpus <- function(version) {
   if (is.null(.idna_corpora[[version]])) {
     path <- idna_fixture_path(version)
     if (!nzchar(path)) stop("no IdnaTestV2 corpus for Unicode ", version)
+    head <- readLines(path, n = 20L, encoding = "UTF-8")
+    stopifnot(paste("# Version:", version) %in% head)
     .idna_corpora[[version]] <- idna_load_v2(path)
   }
   .idna_corpora[[version]]

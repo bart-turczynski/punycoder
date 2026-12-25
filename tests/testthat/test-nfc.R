@@ -9,11 +9,7 @@
 
 test_that("nfc() meets NormalizationTest's NFC conditions on every row", {
   for (version in unicode_versions()) {
-    path <- nfc_fixture_path(version)
-    # Not a skip: a version shipped without its file must fail here.
-    expect_true(file.exists(path), info = version)
-
-    test <- nfc_load_test(path)
+    test <- nfc_load_test(version)
     rows <- test$rows
     # Guard against a silent parse failure masquerading as a pass.
     expect_gt(nrow(rows), 19000L)
@@ -35,7 +31,7 @@ test_that("nfc() changes no code point that Part 1 does not list", {
   # The newest version's list: an older one leaves out the characters that came
   # later, which a host under that version can't hold.
   newest <- utils::tail(unicode_versions(), 1L)
-  part1 <- nfc_load_test(nfc_fixture_path(newest))$part1
+  part1 <- nfc_load_test(newest)$part1
   expect_gt(length(part1), 17000L)
 
   # Every Unicode scalar value except U+0000, which an R string cannot hold.

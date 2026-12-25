@@ -10,9 +10,9 @@
 
 * The profile token is now `uts46-nontransitional-std3-v6` because `host_normalize(check_hyphens = FALSE)` now returns `NA` for a label whose decoded form begins with `xn--`, per UTS #46 §4.1 criterion 4 (#16).
 
-* The profile token is now `uts46-nontransitional-std3-v7` because the default Unicode version moved from 17.0.0 to 18.0.0; `unicode_version` still takes `"17.0.0"` and `"16.0.0"` (#24).
+* `host_normalize()` uses Unicode 18.0.0 by default (was 17.0.0) and accepts its new characters. The profile token is now `uts46-nontransitional-std3-v7`; `unicode_version` still takes `"17.0.0"` and `"16.0.0"` (#24).
 
-* In names with right-to-left text, Unicode 18.0.0 refuses the Balinese signs U+1B3A, U+1B3C and U+1B42 in right-to-left labels, but lets them end other labels after a symbol (RFC 5893 §2, #24).
+* In names with right-to-left text, Unicode 18.0.0 refuses the Balinese signs U+1B3A, U+1B3C and U+1B42 in right-to-left labels, but lets them end others after a symbol or hyphen (RFC 5893 §2).
 
 * `validate_domain()` reports URL-shaped input as `looks_like_url`: with `strict = FALSE` it was valid, with `strict = TRUE` it had another code, mostly `ascii_domain_characters` (#19).
 
