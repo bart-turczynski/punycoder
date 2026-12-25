@@ -222,10 +222,9 @@ test_that("an over-long non-ASCII label is rejected in linear time", {
   expect_identical(encoder_calls(host_normalize(long)), 0)
   # The control: a label within the bounds is encoded, and the count sees it.
   expect_identical(encoder_calls(host_normalize(intToUtf8(cjk[1:10]))), 1)
-  # Three bounds stop this label before encoding: the host's 253, the
-  # label's 59 and the 1020-code-point A-label cap, so it stays at 0 calls
-  # until all three are gone. The 59 is pinned on its own in the last test
-  # below and the 1020 in the test before it; this pins the 253. Five labels
+  # Two bounds stop this label before encoding: the host's 253 and the
+  # label's 59, so it stays at 0 calls until both are gone. The 59 is pinned
+  # on its own in the last test below; this pins the 253. Five labels
   # of 59 code points each pass the label bound, and their 299 code points
   # fail the host bound, so none of the five is encoded.
   many <- paste(rep(intToUtf8(cjk[1:59]), 5L), collapse = ".")

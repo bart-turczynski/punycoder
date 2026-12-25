@@ -54,13 +54,11 @@ Encoded encode_label_libidn2(const std::vector<uint32_t>& ulabel) {
     }
 }
 
-Decoded decode_label_libidn2(const std::string& alabel) {
-    const char* payload = alabel.c_str() + 4;
-    const size_t payload_size = alabel.size() - 4;
-    if (payload_size == 0) {
-        return ErrorCode::invalid_punycode_label;
-    }
-
+// Whatever `any_ascii` says, libidn2 has its own idea of a basic code point; the
+// only caller that sets it never comes here (ADR-003).
+Decoded decode_label_libidn2(const std::string& alabel, bool /*any_ascii*/) {
+    const char* payload = alabel.c_str() + kAcePrefixLength;
+    const size_t payload_size = alabel.size() - kAcePrefixLength;
     size_t buffer_size = std::max<size_t>(32, payload_size + 16);
     for (;;) {
         std::vector<uint32_t> output(buffer_size);
@@ -99,7 +97,7 @@ Decoded decode_label_libidn2(const std::string& alabel) {
 }
 
 bool has_uppercase_payload(const std::string& alabel) {
-    return std::any_of(alabel.begin() + 4, alabel.end(), [](char c) {
+    return std::any_of(alabel.begin() + kAcePrefixLength, alabel.end(), [](char c) {
         return c >= 'A' && c <= 'Z';
     });
 }
@@ -114,22 +112,18 @@ Encoded default_encode_label(const std::vector<uint32_t>& ulabel) {
     return punycode_encode(ulabel);  // # nocov (libidn2 takes every valid label)
 }
 
-Decoded default_decode_label(const std::string& alabel) {
+Decoded default_decode_label(const std::string& alabel, bool any_ascii) {
     if (has_uppercase_payload(alabel)) {
-        return punycode_decode(alabel);
+        return punycode_decode(alabel, any_ascii);
     }
 
-    Decoded decoded = decode_label_libidn2(alabel);
+    Decoded decoded = decode_label_libidn2(alabel, any_ascii);
     if (decoded.ok) {
         return decoded;
     }
-    return punycode_decode(alabel);
+    return punycode_decode(alabel, any_ascii);
 }
 #endif
-
-Decoded fallback_decode_label(const std::string& alabel) {
-    return punycode_decode(alabel);
-}
 
 }  // namespace
 
@@ -143,7 +137,7 @@ bool libidn2_backend_available() noexcept {
 
 LabelBackend select_label_backend(BackendPreference preference) {
     if (preference == BackendPreference::fallback) {
-        return {&punycode_encode, &fallback_decode_label, "fallback"};
+        return {&punycode_encode, &punycode_decode, "fallback"};
     }
 
 #ifdef PUNYCODER_USE_LIBIDN2
@@ -153,7 +147,7 @@ LabelBackend select_label_backend(BackendPreference preference) {
     return {&default_encode_label, &default_decode_label, "libidn2+fallback"};
 #else
     (void) preference;
-    return {&punycode_encode, &fallback_decode_label, "fallback"};
+    return {&punycode_encode, &punycode_decode, "fallback"};
 #endif
 }
 

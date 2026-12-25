@@ -20,37 +20,30 @@ constexpr uint32_t kZwnj = 0x200C;    // ZERO WIDTH NON-JOINER.
 constexpr uint32_t kZwj = 0x200D;     // ZERO WIDTH JOINER.
 constexpr uint8_t kVirama = 9;        // canonical combining class of viramas.
 
-// DNS limits enforced by VerifyDnsLength (contract section 3/5).
-constexpr std::size_t kMaxLabelOctets = 63;
+// The host limit of VerifyDnsLength (contract section 3/5); the label limit is
+// kMaxDnsLabelLength.
+//
+// It lets run() refuse a long host before any label is decoded or encoded
+// (PUNY-ttjakmgu), and refuses nothing that step 5 would accept: every output
+// label has at least as many octets as the U-label piece it came from has code
+// points. An ASCII label is copied, an A-label is emitted as its own input in
+// UTF-8, at least one octet per code point (has_ace_prefix checks only the
+// prefix, so "xn--" + U+00FC reaches it), and an encoded label has >= 4 + n
+// (write_alabel()). The pieces plus the separating dots are exactly the mapped,
+// NFC code points, so a host with more than 253 of those cannot join to 253
+// octets or fewer. The root dot is stripped before that count and is not part of
+// the total.
 constexpr std::size_t kMaxHostOctets = 253;
-constexpr std::size_t kAcePrefixOctets = 4;  // "xn--"
 
-// Lower bounds that let VerifyDnsLength reject before encoding (PUNY-ttjakmgu).
-// Encoding a label only to discard the result is wasted work. When these were
-// added the encoder was O(n * distinct non-basic code points) and that waste was
-// a denial-of-service lever (1.7 s for a 96 KB label); the encoder is now
-// O(n log n) (PUNY-yndiwtxb), so the bounds save work, not a quadratic. Neither
-// bound can reject anything step 5 of run() would accept:
-//
-// - Label. An encoded label is "xn--", then its b basic code points, then a
-//   delimiter if b > 0, then at least one digit per non-basic code point (each
-//   insertion emits a variable-length integer of >= 1 digit, RFC 3492 §6.3).
-//   For n code points that is >= 4 + b + (n - b) = 4 + n octets, so a label
-//   that needs encoding and has n > 63 - 4 = 59 code points encodes to > 63.
-// - Host. Every output label has at least as many octets as the U-label piece
-//   it came from has code points: an ASCII label is copied, an A-label is
-//   emitted as its own input in UTF-8, at least one octet per code point
-//   (has_ace_prefix checks only the prefix, so "xn--" + U+00FC reaches it),
-//   and an encoded label has >= 4 + n (above). The pieces plus the
-//   separating dots are exactly the mapped, NFC code points,
-//   so a host with more than 253 of those cannot join to 253 octets or fewer.
-//   The root dot is stripped before that count and is not part of the total.
-//
-// The label bound also serves the A-label cap that applies with
-// VerifyDnsLength off (finalize_label): a non-ASCII label of more than
-// limit - 4 code points cannot encode to limit octets or fewer, where limit is
-// kMaxLabelLength (1020 code points) or, with cap_label_length off,
-// kMaxUncappedLabelLength.
+// How this profile reads and writes A-labels. The codec is always the in-tree
+// one (ADR-003). Under VerifyDnsLength no A-label past the DNS limit can be in
+// the result, so none is decoded either.
+LabelRules label_rules(const NormalizeOptions& opts) {
+    return {select_label_backend(BackendPreference::fallback),
+            opts.verify_dns_length ? kMaxDnsLabelLength
+                                   : opts.label_length_limit(),
+            !opts.use_std3};
+}
 
 // One label resolved to its U-label code points. A-labels are Punycode-decoded
 // up front so CheckBidi (a whole-domain property) can see every label's
@@ -73,13 +66,13 @@ bool has_ace_prefix(const std::vector<uint32_t>& label) {
 // Resolve one split label (already mapped + NFC) to its U-label form. Decodes
 // xn-- labels; returns false when one does not decode. An empty label
 // resolves to an empty U-label: whether it is allowed is VerifyDnsLength's call
-// (UTS #46 section 4.2 step 4), made once the labels are encoded. `use_std3`
-// is the UseSTD3ASCIIRules flag: off, the xn-- basic part may hold any ASCII
-// that survived mapping, as a U-label may. Mapping is the only ASCII filter on
-// that path (validate_label checks LDH only when use_std3 is on); the decoded
-// label still faces the remaining criteria and the re-encode compare.
-bool resolve_label(const std::vector<uint32_t>& piece, LabelWork& work,
-                   bool use_std3, std::size_t max_length) {
+// (UTS #46 section 4.2 step 4), made once the labels are encoded. With
+// UseSTD3ASCIIRules off, the xn-- basic part may hold any ASCII that survived
+// mapping, as a U-label may. Mapping is the only ASCII filter on that path
+// (validate_label checks LDH only when use_std3 is on); the decoded label still
+// faces the remaining criteria and is_canonical_alabel().
+bool resolve_label(const std::vector<uint32_t>& piece, const LabelRules& rules,
+                   LabelWork& work) {
     if (!has_ace_prefix(piece)) {
         work.cps = piece;
         work.from_alabel = false;
@@ -88,7 +81,7 @@ bool resolve_label(const std::vector<uint32_t>& piece, LabelWork& work,
 
     work.from_alabel = true;
     work.alabel = codepoints_to_utf8(piece);  // ASCII, or it does not decode
-    Decoded decoded = punycode_decode(work.alabel, use_std3, max_length);
+    Decoded decoded = read_alabel(work.alabel, rules);
     work.cps = std::move(decoded.value);
     return decoded.ok;
 }
@@ -337,7 +330,8 @@ struct Normalizer {
     // Validate one resolved label and emit its canonical A-label form. `bidi_domain`
     // selects whether CheckBidi applies (contract section 3).
     static bool finalize_label(const LabelWork& work, bool bidi_domain,
-                               const NormalizeOptions& opts, std::string& out) {
+                               const NormalizeOptions& opts,
+                               const LabelRules& rules, std::string& out) {
         // UTS #46 section 4.1 states its validity criteria (CheckBidi included)
         // for a non-empty label, so an empty label passes them and encodes to
         // itself; VerifyDnsLength alone decides whether it may stay (step 5 of
@@ -351,11 +345,7 @@ struct Normalizer {
         if (bidi_domain && !check_bidi(work.cps)) return false;
 
         if (work.from_alabel) {
-            // Require the U-label to re-encode to the identical A-label (RFC 5891
-            // §5.4 canonical form). An ASCII label has no A-label.
-            if (!has_non_ascii(work.cps)) return false;
-            const Encoded reencoded = punycode_encode(work.cps);
-            if (!reencoded.ok || reencoded.value != work.alabel) return false;
+            if (!is_canonical_alabel(work.alabel, work.cps, rules)) return false;
             out = work.alabel;
             return true;
         }
@@ -365,39 +355,11 @@ struct Normalizer {
             return true;
         }
 
-        // A label that needs encoding encodes to >= 4 + n octets; see
-        // kAcePrefixOctets above.
-        if (opts.verify_dns_length &&
-            work.cps.size() > kMaxLabelOctets - kAcePrefixOctets) {
-            return false;
-        }
-
-        // The decoder's cap, applied on the encode side whatever VerifyDnsLength
-        // says, so an A-label emitted here always decodes when normalized again
-        // under the same profile and host_normalize() stays idempotent
-        // (PUNY-pcjmitrh). The limit is kMaxLabelLength, or the
-        // kMaxUncappedLabelLength ceiling with cap_label_length off
-        // (PUNY-usyzlrmo). The same >= 4 + n bound rejects most over-long
-        // labels before encoding.
-        const std::size_t limit = opts.label_length_limit();
-        if (work.cps.size() > limit - kAcePrefixOctets) return false;
-
-        // The encoder itself refuses (punycode_overflow) only a label long
-        // enough to push a delta past 2^31 - 1, reachable only under
-        // cap_label_length = FALSE.
-        Encoded encoded = punycode_encode(work.cps);
-        if (!encoded.ok || encoded.value.size() > limit) return false;
-
-        // The 2^31 - 1 bound is checked on each emitted delta when encoding,
-        // but on i = oldi + delta when decoding, so a delta just under the
-        // bound can encode to an A-label that does not decode (punycode.js
-        // shares the asymmetry). Only labels past 1024 octets get near the
-        // bound, so only the uncapped profile pays for decoding its output
-        // back, to stay idempotent (PUNY-usyzlrmo).
-        if (!opts.cap_label_length &&
-            !punycode_decode(encoded.value, opts.use_std3, limit).ok) {
-            return false;
-        }
+        // Applies the A-label cap whatever VerifyDnsLength says, so an A-label
+        // emitted here always decodes when normalized again under the same
+        // profile and host_normalize() stays idempotent (PUNY-pcjmitrh).
+        Encoded encoded = write_alabel(work.cps, rules);
+        if (!encoded.ok) return false;
         out = std::move(encoded.value);
         return true;
     }
@@ -438,7 +400,7 @@ struct Normalizer {
 
         // The joined output has at least one octet per code point here, so a
         // longer host cannot pass step 5; reject it before any label is
-        // decoded, validated or encoded (see kAcePrefixOctets above).
+        // decoded, validated or encoded (see kMaxHostOctets above).
         if (opts.verify_dns_length && normalized.size() > kMaxHostOctets) {
             return invalid();
         }
@@ -448,6 +410,7 @@ struct Normalizer {
         // The label count is exactly the separator count plus one, so the vector can
         // be sized once. Growing it instead move-constructs a vector and a string
         // per LabelWork at every reallocation.
+        const LabelRules rules = label_rules(opts);
         std::vector<LabelWork> labels;
         labels.reserve(static_cast<std::size_t>(
             std::count(normalized.begin(), normalized.end(), kFullStop) + 1
@@ -457,10 +420,7 @@ struct Normalizer {
         for (std::size_t i = 0; i <= normalized.size(); ++i) {
             if (i == normalized.size() || normalized[i] == kFullStop) {
                 LabelWork work;
-                if (!resolve_label(piece, work, opts.use_std3,
-                                   opts.label_length_limit())) {
-                    return invalid();
-                }
+                if (!resolve_label(piece, rules, work)) return invalid();
                 labels.push_back(std::move(work));
                 piece.clear();
             } else {
@@ -487,7 +447,9 @@ struct Normalizer {
         out_labels.reserve(labels.size());
         for (const LabelWork& work : labels) {
             std::string encoded;
-            if (!finalize_label(work, bidi_domain, opts, encoded)) return invalid();
+            if (!finalize_label(work, bidi_domain, opts, rules, encoded)) {
+                return invalid();
+            }
             out_labels.push_back(std::move(encoded));
         }
 
@@ -500,7 +462,7 @@ struct Normalizer {
         std::size_t total = out_labels.empty() ? 0 : out_labels.size() - 1;
         for (const std::string& l : out_labels) {
             if (opts.verify_dns_length &&
-                (l.empty() || l.size() > kMaxLabelOctets)) {
+                (l.empty() || l.size() > kMaxDnsLabelLength)) {
                 return invalid();
             }
             total += l.size();

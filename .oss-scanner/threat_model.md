@@ -35,16 +35,20 @@ Most important (native code parsing untrusted bytes):
 
 - `src/punycoder_utf8.cpp`: UTF-8 decoder (overlong, surrogate, truncation
   checks) and encoder. Every non-ASCII path goes through it.
+- `src/punycoder_label.cpp`: the only callers of the encoder and decoder, and
+  the canonical check (a decoded A-label must encode back to itself). The
+  length cap that bounds the decoder's insert loop is `LabelRules::max_length`,
+  checked in `read_alabel()`: 63, `kMaxLabelLength` (1024 bytes) or
+  `kMaxUncappedLabelLength`, all declared in `src/punycoder_label.h`.
 - `src/punycoder_algorithm.cpp`: in-tree RFC 3492 encoder/decoder. Integer
-  overflow guards, the insert loop, the `kMaxLabelLength` (1024 bytes) cap
-  (declared in `src/punycoder_label.h`).
+  overflow guards and the insert loop.
 - `src/punycoder_normalize.cpp`: the UTS #46 pipeline (`host_normalize_one`):
-  terminal-dot capture, mapping, label split, A-label decode and canonical
-  re-encode check, CheckBidi, CheckJoiners, DNS length.
+  terminal-dot capture, mapping, label split, label validity, CheckBidi,
+  CheckJoiners, DNS length.
 - `src/punycoder_nfc.cpp`: NFC (decomposition, canonical ordering,
   composition, quick check).
-- `src/punycoder_domain.cpp`: label split, per-label length cap, strict
-  canonical A-label check, `looks_like_url_input`.
+- `src/punycoder_domain.cpp`: label split, per-label length cap, what `strict`
+  asks for, `looks_like_url_input`.
 - `src/punycoder_backend.cpp`: the libidn2 adapter (buffer sizing and retry
   around `idn2_punycode_encode/decode`) and fallback selection.
 - `src/exports.cpp`: the Rcpp boundary, NA and error handling.

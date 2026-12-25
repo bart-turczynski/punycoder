@@ -400,6 +400,10 @@ test_that("strict validation counts a label with its xn-- prefix", {
   expect_identical(
     unique(unlist(result$error_codes)), "encoded_label_too_long"
   )
+  # One digit a character is the least a label can encode to: 59 and the prefix
+  # are 63.
+  shortest <- validate_domain(strrep("\u0080", 59:60))
+  expect_identical(shortest$valid, c(TRUE, FALSE))
   # The same label given as an A-label gets the same verdict.
   encoded <- validate_domain(paste0(puny_encode(labels), ".com"))
   expect_identical(encoded$valid, result$valid)

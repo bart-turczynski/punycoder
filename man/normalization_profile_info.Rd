@@ -37,8 +37,9 @@ selects the uncapped profile and requires \code{verify_dns_length = FALSE}.}
 A one-row \code{data.frame} with columns \code{profile}, \code{unicode_version},
 \code{idna}, \code{transitional}, \code{use_std3}, \code{check_hyphens}, \code{check_bidi},
 \code{check_joiners}, \code{verify_dns_length}, \code{label_length_cap}, and \code{backend}.
-\code{label_length_cap} is the longest A-label, in octets, the profile reads
-or writes: \code{1024L}, or \code{16384L} under \code{cap_label_length = FALSE}.
+\code{label_length_cap} is the longest A-label, in octets, this package reads
+or writes: \code{1024L}, or \code{16384L} under \code{cap_label_length = FALSE}. It is no
+DNS limit: with \code{verify_dns_length = TRUE} a label has at most 63 octets.
 }
 \description{
 Returns the stable, machine-readable identity of a normalization profile.

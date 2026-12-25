@@ -98,6 +98,10 @@ test_that("backend info exposes availability and selected backend", {
   expect_type(info$automatic, "character")
   expect_type(info$has_libidn2, "logical")
   expect_length(info$has_libidn2, 1)
+  # What normalization_profile_info() documents as its `backend`.
+  expect_identical(
+    info$automatic, if (info$has_libidn2) "libidn2+fallback" else "fallback"
+  )
 })
 
 test_that("backend comparison propagates NA inputs as NA", {

@@ -49,7 +49,8 @@ struct NormalizeOptions {
     bool cap_label_length = true;
     UnicodeVersion unicode_version = kDefaultUnicodeVersion;
 
-    // The longest A-label this profile decodes or emits.
+    // The longest A-label decoded or emitted where verify_dns_length, which caps
+    // it at 63 octets, is off.
     std::size_t label_length_limit() const noexcept {
         return cap_label_length ? kMaxLabelLength : kMaxUncappedLabelLength;
     }

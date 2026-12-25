@@ -25,7 +25,7 @@ constexpr char kDelimiter = '-';
 // reach the bound with a valid result; host_normalize(cap_label_length =
 // FALSE)'s can (PUNY-usyzlrmo): without it, "a" x 10661 then U+3134A encoded
 // to an A-label browsers reject. The encoder bounds each delta, the decoder
-// i = oldi + delta, so the normalizer decodes such output back to check it.
+// i = oldi + delta, so write_alabel() decodes such output back to check it.
 constexpr uint64_t kMaxPunycodeInt = 0x7FFFFFFF;
 
 // Both leave `a` as it was and return false where the result passes the bound.
@@ -151,7 +151,7 @@ std::size_t punycode_encode_call_count() noexcept {
 }
 
 bool starts_with_xn_prefix(const std::string& label) {
-    if (label.size() < 4) {
+    if (label.size() < kAcePrefixLength) {
         return false;
     }
 
@@ -264,26 +264,10 @@ Encoded punycode_encode(const std::vector<uint32_t>& codepoints) {
     return output;
 }
 
-Decoded punycode_decode(const std::string& label, bool require_ldh_basic,
-                        size_t max_length) {
-    // Self-protection for the O(n^2) insert loop below: refuse oversized input
-    // regardless of caller, so a crafted label can never drive quadratic time
-    // or unbounded allocation. The domain layer caps this earlier, but the
-    // reference decoder must not rely on that for callers that reach it
-    // directly: under verify_dns_length = FALSE, host_normalize() decodes
-    // xn-- labels with no other length cap (PUNY-pcjmitrh), and backend
-    // parity comparisons call it too. max_length exceeds kMaxLabelLength only
-    // for host_normalize(cap_label_length = FALSE), and never exceeds
-    // kMaxUncappedLabelLength, the bound measured for this loop (PUNY-usyzlrmo).
-    if (label.size() > max_length) {
-        return ErrorCode::label_length_limit;
-    }
-
-    constexpr size_t payload_start = 4;
-    if (label.size() <= payload_start) {
-        return ErrorCode::invalid_punycode_label;
-    }
-
+// The insert loop below is O(n^2), so the caller bounds the label: read_alabel()
+// does, at LabelRules::max_length.
+Decoded punycode_decode(const std::string& label, bool any_ascii) {
+    constexpr size_t payload_start = kAcePrefixLength;
     std::vector<uint32_t> output;
     output.reserve(label.size() - payload_start);
     size_t pos = label.find_last_of(kDelimiter);
@@ -299,22 +283,22 @@ Decoded punycode_decode(const std::string& label, bool require_ldh_basic,
             // payload after the delimiter is already constrained to a-z0-9 by
             // decode_digit().
             //
-            // host_normalize(use_std3 = FALSE) clears require_ldh_basic: with
+            // host_normalize(use_std3 = FALSE) sets any_ascii: with
             // UseSTD3ASCIIRules off, UTS #46 admits other ASCII in a label, so
             // the basic part may hold it too (PUNY-nqbqcgow).
             //
-            // The >= 0x80 guard is always on, whatever require_ldh_basic says:
-            // basic code points are ASCII by definition (RFC 3492 section 5).
-            // It is defense in depth for C++ callers. From R it is unreachable
-            // as a distinct outcome: with the flag set the LDH test rejects the
-            // byte anyway, and with it clear finalize_label's re-encode compare
-            // rejects any A-label that is not pure ASCII.
+            // The >= 0x80 guard is always on, whatever any_ascii says: basic
+            // code points are ASCII by definition (RFC 3492 section 5). It is
+            // defense in depth for C++ callers. From R it is unreachable as a
+            // distinct outcome: without any_ascii the LDH test rejects the byte
+            // anyway, and with it is_canonical_alabel() rejects any A-label
+            // that is not pure ASCII.
             if (c >= 0x80) {
                 return ErrorCode::invalid_basic_code_point;
             }
             bool ldh = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
                        (c >= '0' && c <= '9') || c == '-';
-            if (require_ldh_basic && !ldh) {
+            if (!any_ascii && !ldh) {
                 return ErrorCode::invalid_basic_code_point;
             }
             output.push_back(static_cast<uint32_t>(c));

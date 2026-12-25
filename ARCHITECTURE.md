@@ -60,7 +60,7 @@ files touch R semantics.
                 │ std::string / std::vector only, below this line
 ┌───────────────▼────────────────────────────────────────────────────┐
 │ Core  (namespace punycoder, src/*.cpp + punycoder_core.h)           │
-│   domain/normalize → backend → algorithm/nfc/utf8 →                 │
+│   domain/normalize → label → backend → algorithm/nfc/utf8 →         │
 │   vendored Unicode tables.                                          │
 └──────────────────────────────────────────────────────────────────┘
 ```
@@ -90,9 +90,9 @@ dependencies, so stale `.o` files cause silent ABI skew.
 | File | Responsibility |
 |---|---|
 | `punycoder_core.h` | Core declarations: error codes, UTF-8, the domain layer. |
-| `punycoder_label.h` | The `xn--` label layer: codec and backends on code points, refusals as values, the two label length limits. |
+| `punycoder_label.cpp` | `read_alabel`, `is_canonical_alabel`, `write_alabel`: the rules for `xn--` labels, for the normalizer and the domain layer alike; `LabelRules` and whether a caller asks `is_canonical_alabel` are where the two differ (ADR-020). Code points in, refusals as values. |
 | `exports.cpp` | Rcpp boundary: NA/strict policy, error prefixes, introspection. |
-| `punycoder_domain.cpp` | `encode_domain`, `decode_domain`, `check_domain` over one routine for a label, `append_label`: length, hyphen, character and `xn--` rules, `strict`; the URL check. |
+| `punycoder_domain.cpp` | `encode_domain`, `decode_domain`, `check_domain` over one routine for a label, `append_label`: length, hyphen and character rules, `strict`; the URL check. |
 | `punycoder_normalize.cpp` / `.h` | `host_normalize_one`: the UTS #46 pipeline. |
 | `punycoder_nfc.cpp` / `.h` | Unicode NFC (UAX #15) used by the normalizer. |
 | `punycoder_backend.cpp` | `select_label_backend` + the `libidn2` adapter (all `#ifdef PUNYCODER_USE_LIBIDN2` live here). |
@@ -120,8 +120,8 @@ dependencies, so stale `.o` files cause silent ABI skew.
 3. `exports.cpp` picks the `LabelBackend` and calls `encode_domain()`
    (`punycoder_domain.cpp`) for each name. That refuses a full URL with an
    actionable error (`looks_like_url_input()`), then checks each label in
-   `append_label()` and hands a non-ASCII one to the backend, which returns its
-   `xn--` form (RFC 3492). `puny_decode()` and `validate_domain()` take the same
+   `append_label()` and hands a non-ASCII one to `write_alabel()`, which has the
+   backend make its `xn--` form (RFC 3492). `puny_decode()` and `validate_domain()` take the same
    path through `decode_domain()` and `check_domain()`; only the last applies
    the DNS length limits, and it puts a refusal in its result instead of
    step 4.

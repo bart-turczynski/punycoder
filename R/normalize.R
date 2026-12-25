@@ -211,8 +211,9 @@ unicode_versions <- function() {
 #' @return A one-row `data.frame` with columns `profile`, `unicode_version`,
 #'   `idna`, `transitional`, `use_std3`, `check_hyphens`, `check_bidi`,
 #'   `check_joiners`, `verify_dns_length`, `label_length_cap`, and `backend`.
-#'   `label_length_cap` is the longest A-label, in octets, the profile reads
-#'   or writes: `1024L`, or `16384L` under `cap_label_length = FALSE`.
+#'   `label_length_cap` is the longest A-label, in octets, this package reads
+#'   or writes: `1024L`, or `16384L` under `cap_label_length = FALSE`. It is no
+#'   DNS limit: with `verify_dns_length = TRUE` a label has at most 63 octets.
 #' @seealso [host_normalize()], [unicode_versions()].
 #' @examples
 #' normalization_profile_info()

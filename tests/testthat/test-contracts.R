@@ -139,8 +139,8 @@ test_that("puny_encode() caps its A-labels at the decoder's 1024 octets", {
     puny_encode, paste0("a.", over_cap), "exceeds maximum supported length"
   )
 
-  # Strict decode also encodes a non-ASCII label, as a check, but emits the
-  # U-label, so the cap does not apply: both modes pass it through unchanged.
+  # Decode gives a non-ASCII label back as it is, so the cap on the encoded form
+  # does not apply: both modes pass it through unchanged.
   for (strict in c(TRUE, FALSE)) {
     expect_identical(puny_decode(over_cap, strict = strict), over_cap)
   }
