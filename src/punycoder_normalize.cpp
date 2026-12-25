@@ -201,9 +201,9 @@ bool check_bidi(const std::vector<uint32_t>& label,
 
     bool has_en = false;
     bool has_an = false;
-    std::size_t last_strong = 0;  // index of the last non-NSM character
-    for (std::size_t i = 0; i < label.size(); ++i) {
-        const BidiClass c = bidi_class_in(label[i], version);
+    BidiClass end = first;  // of the last character that is not NSM
+    for (uint32_t cp : label) {
+        const BidiClass c = bidi_class_in(cp, version);
         if (rtl) {
             // Rule 2: allowed characters in an RTL label.
             switch (c) {
@@ -239,7 +239,7 @@ bool check_bidi(const std::vector<uint32_t>& label,
                 return false;
             }
         }
-        if (c != BidiClass::NSM) last_strong = i;
+        if (c != BidiClass::NSM) end = c;
     }
 
     // Rule 4: an RTL label must not mix EN and AN.
@@ -247,7 +247,6 @@ bool check_bidi(const std::vector<uint32_t>& label,
 
     // Rules 3 / 6: the last non-NSM character must be of the allowed ending
     // type (trailing NSM characters are permitted).
-    const BidiClass end = bidi_class_in(label[last_strong], version);
     if (rtl) {
         return end == BidiClass::R || end == BidiClass::AL ||
                end == BidiClass::EN || end == BidiClass::AN;
