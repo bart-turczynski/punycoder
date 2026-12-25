@@ -224,8 +224,10 @@ ADR-004, ADR-017, and `dev/normalization-contract.md` §3 and §8. The revision,
 
 The settings of a call are one value, made and checked by
 `.normalize_settings()` in `R/helpers.R`. `host_normalize()` hands it to C++ and
-`normalization_profile_info()` describes it, so a new setting is one entry there
-and one in `NormalizeOptions`.
+`normalization_profile_info()` describes it. A new setting is an argument of
+those two functions and of that one, a tag in `.profile_tags` beside it, a
+member of `NormalizeOptions` with a line in `read_settings()`
+(`src/exports.cpp`), and a column of the profile.
 
 The four accessors that profile hot — combining class, UTS #46 mapping,
 decomposition, `Bidi_Class` — are **two-stage tries**: `STAGE2[(STAGE1[cp >>

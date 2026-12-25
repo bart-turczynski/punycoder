@@ -276,9 +276,7 @@ int normalization_label_length_limit_cpp(Rcpp::List settings) {
 // paired with the wrong version is caught), which one is the pinned default, and
 // the profile revision that goes with that pin. Backs the exported
 // unicode_versions(), the profile token, and the actionable "shipped versions
-// are ..." half of an unsupported-version error. Read from the version registry
-// rather than from a table header, so this file does not recompile when a table
-// set is added.
+// are ..." half of an unsupported-version error.
 //
 // [[Rcpp::export]]
 Rcpp::List unicode_versions_cpp() {

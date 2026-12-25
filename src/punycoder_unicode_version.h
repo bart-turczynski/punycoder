@@ -40,9 +40,9 @@ enum class UnicodeVersion {
 constexpr UnicodeVersion kDefaultUnicodeVersion = UnicodeVersion::v17_0_0;
 
 // The N of the "-vN" in normalization_profile_info()$profile. It goes up by one
-// with every change to what a call at the pinned version answers under any
-// combination of the settings, a move of the pin included, so that no profile
-// token ever names two normalizations (contract section 3, ADR-018).
+// with every change to what the calls behind an existing token answer, a move of
+// the pin included, so that no token ever names two normalizations (contract
+// section 3, ADR-018).
 constexpr int kProfileRevision = 6;
 
 // Version string ("16.0.0") for v, or "" if v is not a shipped version.

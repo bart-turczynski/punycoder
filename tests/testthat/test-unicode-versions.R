@@ -139,7 +139,7 @@ test_that("the pinned version and the profile revision move together", {
 })
 
 test_that("one set of settings drives the result and its profile (#23)", {
-  # Each host is one that a single setting decides, so a setting that reaches
+  # Each host is one that its own setting refuses, so a setting that reaches
   # only one of the two functions, or reaches it as another, shows up here.
   hosts <- c(
     check_hyphens = "-a.com",
@@ -167,7 +167,8 @@ test_that("one set of settings drives the result and its profile (#23)", {
       out <- do.call(host_normalize, c(list(hosts), settings))
       info <- do.call(normalization_profile_info, settings)
 
-      # A setting that is on refuses its host, and only its own.
+      # No other setting refuses a host, apart from the length check: it refuses
+      # the long label too, and the cap is always on beside it.
       expect_identical(is.na(out), unlist(settings[names(hosts)]), info = label)
       expect_identical(
         is.na(do.call(host_normalize, c(list(newer), settings))),
@@ -184,6 +185,16 @@ test_that("one set of settings drives the result and its profile (#23)", {
   }
   expect_length(tokens, 12L * length(unicode_versions()))
   expect_identical(anyDuplicated(tokens), 0L)
+})
+
+test_that("C++ refuses settings that R would refuse (#23)", {
+  settings <- punycoder:::.normalize_settings(TRUE, TRUE, TRUE, TRUE, NULL)
+  both <- utils::modifyList(settings, list(cap_label_length = FALSE))
+  expect_error(punycoder:::host_normalize_cpp("a.com", both),
+               "requires verify_dns_length = FALSE")
+  unshipped <- utils::modifyList(settings, list(unicode_version = "15.0.0"))
+  expect_error(punycoder:::host_normalize_cpp("a.com", unshipped),
+               "Unsupported Unicode version")
 })
 
 test_that("a setting that is missing is an error, not a default (#23)", {
