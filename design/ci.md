@@ -71,6 +71,12 @@ These live in GitLab's project settings, so a clone does not carry them:
   (`FLEET_RELEASE_VARIANT`); `t2-check-oldrel`, `t2-check-devel`, `t2-floor`,
   `t2-sanitizers`, `t2-locale` and `t3-manual` have no libidn2 image in the
   template and check the fallback build.
+- **`t2-sanitizers` runs on the Hetzner runner** (tag `ci-server`; infra-ci
+  README, "The CI server"), since 2026-12-25. R-hub's image is x86_64, which
+  the Mac has to emulate: 28 to 54 minutes there, 8 on that server. Every
+  other job stays on the Mac. To move it back, remove the `t2-sanitizers`
+  block from `.gitlab-ci.yml`. The runner takes jobs from protected branches
+  and tags only.
 - **No valgrind in CI.** R-hub's valgrind image is x86_64, so on this
   project's arm64 runner it runs under Rosetta 2, and no R process starts
   there: its GCC-built R uses the x87 instruction `ffreep` at every startup,
