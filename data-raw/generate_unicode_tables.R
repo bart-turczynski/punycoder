@@ -80,22 +80,12 @@ stem_upper <- chartr(
 )
 guard <- sprintf("PUNYCODER_%s_H", stem_upper)
 
-ucd_base <- sprintf("https://www.unicode.org/Public/%s/ucd", unicode_version)
-
-# The IDNA directory MOVED in Unicode 17: Public/idna/<ver> became
-# Public/<ver>/idna. Both layouts are tried, newest-first, so this generator can
-# still produce a <=16.0.0 table set. Deliberately NOT Public/idna/latest/ --
-# which is byte-identical to the current release but would defeat the entire
-# point of vendoring a pinned version.
-idna_bases <- c(
-  sprintf("https://www.unicode.org/Public/%s/idna", unicode_version),
-  sprintf("https://www.unicode.org/Public/idna/%s", unicode_version)
-)
-
-cache_dir <- file.path("data-raw", ".ucd-cache", unicode_version)
-dir.create(cache_dir, showWarnings = FALSE, recursive = TRUE)
-
-fetch <- function(name, base) {
+# ---------------------------------------------------------------------------
+# Loading: load_version() reads the files of one Unicode version.
+# ---------------------------------------------------------------------------
+fetch <- function(name, base, version) {
+  cache_dir <- file.path("data-raw", ".ucd-cache", version)
+  dir.create(cache_dir, showWarnings = FALSE, recursive = TRUE)
   dest <- file.path(cache_dir, name)
   if (!file.exists(dest)) {
     ok <- FALSE
@@ -119,76 +109,99 @@ fetch <- function(name, base) {
   readLines(dest, encoding = "UTF-8", warn = FALSE)
 }
 
-# Strip a trailing "# comment" and surrounding whitespace, return "" for blanks.
-strip_comment <- function(lines) {
-  lines <- sub("#.*$", "", lines, perl = TRUE)
-  trimws(lines)
+ucd_base <- function(version) {
+  sprintf("https://www.unicode.org/Public/%s/ucd", version)
+}
+
+# The IDNA directory MOVED in Unicode 17: Public/idna/<ver> became
+# Public/<ver>/idna. Both layouts are tried, newest-first, so this generator can
+# still read a <=16.0.0 version. Deliberately NOT Public/idna/latest/ -- which
+# is byte-identical to the current release but would defeat the entire point of
+# vendoring a pinned version.
+idna_bases <- function(version) {
+  c(
+    sprintf("https://www.unicode.org/Public/%s/idna", version),
+    sprintf("https://www.unicode.org/Public/idna/%s", version)
+  )
 }
 
 hex <- function(x) strtoi(x, 16L)
 
-# ---------------------------------------------------------------------------
-# UnicodeData.txt: canonical combining class (field 3), canonical
-# decomposition (field 5, entries WITHOUT a <compat> tag), general category
-# (field 2). Handles "First"/"Last" range pairs.
-# ---------------------------------------------------------------------------
-udata <- fetch("UnicodeData.txt", ucd_base)
-udata <- udata[nzchar(udata)]
-fields <- strsplit(udata, ";", fixed = TRUE)
-
-cp_vec <- vapply(fields, function(f) hex(f[[1]]), integer(1))
-name_vec <- vapply(fields, function(f) f[[2]], character(1))
-gc_vec <- vapply(fields, function(f) f[[3]], character(1))
-ccc_vec <- vapply(fields, function(f) as.integer(f[[4]]), integer(1))
-decomp_f <- vapply(fields, function(f) f[[6]], character(1))
-
-# Expand First/Last range rows into (start, end) spans carrying gc/ccc.
-range_start <- grep(", First>$", name_vec)
-range_rows <- data.frame(
-  lo = integer(0), hi = integer(0), gc = character(0), ccc = integer(0),
-  stringsAsFactors = FALSE
-)
-for (i in range_start) {
-  range_rows <- rbind(range_rows, data.frame(
-    lo = cp_vec[i], hi = cp_vec[i + 1L], gc = gc_vec[i], ccc = ccc_vec[i],
-    stringsAsFactors = FALSE
-  ))
+# The rows of a data file as trimmed fields, without comments and blank lines.
+read_rows <- function(name, base, version) {
+  lines <- trimws(sub("#.*$", "", fetch(name, base, version), perl = TRUE))
+  lapply(strsplit(lines[nzchar(lines)], ";", fixed = TRUE), trimws)
 }
 
-# --- Canonical combining class (nonzero only; default is 0) ---
-ccc_map <- integer(0)
-nz <- which(ccc_vec != 0L)
-if (length(nz)) ccc_map[as.character(cp_vec[nz])] <- ccc_vec[nz]
-# range rows never carry nonzero ccc in practice, but honor them if they do.
-for (r in seq_len(nrow(range_rows))) {
-  if (range_rows$ccc[r] != 0L) {
-    for (cp in range_rows$lo[r]:range_rows$hi[r]) {
-      ccc_map[as.character(cp)] <- range_rows$ccc[r]
-    }
+# "0041..005A" as c(lo, hi), and "0041" as c(lo, lo).
+parse_range <- function(text) {
+  ends <- hex(strsplit(text, "..", fixed = TRUE)[[1]])
+  c(ends[[1]], ends[[length(ends)]])
+}
+
+# Join adjacent [lo, hi] = value ranges that carry the same value. They come
+# sorted by lo.
+coalesce <- function(lo, hi, value) {
+  n <- length(lo)
+  joins <- hi[-n] + 1L == lo[-1L] & value[-n] == value[-1L]
+  first <- c(TRUE, !joins)
+  last <- c(!joins, TRUE)
+  data.frame(lo = lo[first], hi = hi[last], value = value[first])
+}
+
+# UnicodeData.txt: canonical combining class (field 3), canonical decomposition
+# (field 5, entries WITHOUT a <compat> tag), general category (field 2). A
+# "First"/"Last" pair of rows stands for a range of characters.
+read_unicode_data <- function(version) {
+  udata <- fetch("UnicodeData.txt", ucd_base(version), version)
+  fields <- strsplit(udata[nzchar(udata)], ";", fixed = TRUE)
+  field <- function(i) vapply(fields, function(f) f[[i]], character(1))
+  cp <- hex(field(1L))
+  # A "Last" row stands for the whole range, back to the "First" row before it.
+  lo <- ifelse(grepl(", Last>$", field(2L)), c(0L, cp[-length(cp)]), cp)
+  is_first <- grepl(", First>$", field(2L))
+  characters <- data.frame(
+    lo = lo, hi = cp, category = field(3L), ccc = as.integer(field(4L)),
+    decomposition = field(6L)
+  )[!is_first, ]
+
+  ranges_of <- function(rows, value) {
+    coalesce(rows$lo, rows$hi, rep_len(value, nrow(rows)))
   }
-}
+  with_ccc <- characters[characters$ccc != 0L, ]
+  # One step of canonical decomposition, <compat> excluded.
+  decomposed <- characters[grepl("^[^<]", characters$decomposition), ]
+  canon_decomp <- lapply(
+    strsplit(decomposed$decomposition, " ", fixed = TRUE), hex
+  )
+  names(canon_decomp) <- decomposed$lo
 
-# --- Canonical decomposition (one step; <compat> excluded) ---
-canon_decomp <- list()
-has_decomp <- which(nzchar(decomp_f) & !grepl("<", decomp_f, fixed = TRUE))
-for (i in has_decomp) {
-  parts <- strsplit(decomp_f[i], " ", fixed = TRUE)[[1]]
-  canon_decomp[[as.character(cp_vec[i])]] <- hex(parts)
+  list(
+    assigned = ranges_of(characters, 1L),
+    ccc_ranges = ranges_of(with_ccc, with_ccc$ccc),
+    # Combining marks, for UTS-46 rule V6.
+    mark_ranges = ranges_of(
+      characters[characters$category %in% c("Mn", "Mc", "Me"), ], 1L
+    ),
+    canon_decomp = canon_decomp
+  )
 }
 
 # Fully expand canonical decomposition recursively (Hangul is algorithmic and
 # absent from the file, so it is handled in C++ at runtime, not here).
-expand <- function(cp, seen = integer(0)) {
-  d <- canon_decomp[[as.character(cp)]]
-  if (is.null(d)) {
-    return(cp)
+expand_decomposition <- function(canon_decomp) {
+  expand <- function(cp) {
+    d <- canon_decomp[[as.character(cp)]]
+    if (is.null(d)) {
+      return(cp)
+    }
+    unlist(lapply(d, expand), use.names = FALSE)
   }
-  unlist(lapply(d, expand), use.names = FALSE)
+  full <- lapply(names(canon_decomp), function(k) expand(as.integer(k)))
+  names(full) <- names(canon_decomp)
+  full
 }
-full_decomp <- lapply(names(canon_decomp), function(k) expand(as.integer(k)))
-names(full_decomp) <- names(canon_decomp)
 
-# ---------------------------------------------------------------------------
 # DerivedNormalizationProps.txt, read for two properties.
 #
 # Full_Composition_Exclusion: a primary canonical decomposition of length 2
@@ -200,197 +213,117 @@ names(full_decomp) <- names(canon_decomp)
 # far the common case. MAYBE IS A REAL THIRD VALUE -- a character that may
 # compose with what precedes it -- and must fall through to the full pipeline
 # rather than being folded into Yes.
-# ---------------------------------------------------------------------------
-dnp <- strip_comment(fetch("DerivedNormalizationProps.txt", ucd_base))
-dnp <- dnp[nzchar(dnp)]
-fce <- new.env(parent = emptyenv())
-qc_lo <- integer(0)
-qc_hi <- integer(0)
-qc_val <- integer(0)
-# Codes must match the C++ NfcQuickCheck enum emitted below.
-qc_codes <- c(N = 1L, M = 2L)
-for (line in dnp) {
-  segs <- trimws(strsplit(line, ";", fixed = TRUE)[[1]])
-  if (length(segs) < 2L) next
-  if (segs[[2]] != "Full_Composition_Exclusion" && segs[[2]] != "NFC_QC") next
-  rng <- strsplit(segs[[1]], "..", fixed = TRUE)[[1]]
-  lo <- hex(rng[[1]])
-  hi <- if (length(rng) > 1L) hex(rng[[2]]) else lo
-  if (segs[[2]] == "Full_Composition_Exclusion") {
-    for (cp in lo:hi) assign(as.character(cp), TRUE, envir = fce)
-    next
+read_normalization_props <- function(version) {
+  rows <- read_rows(
+    "DerivedNormalizationProps.txt", ucd_base(version), version
+  )
+  property <- vapply(rows, function(segs) segs[[2]], character(1))
+  ranges <- function(rows) {
+    vapply(rows, function(segs) parse_range(segs[[1]]), integer(2))
   }
-  code <- qc_codes[[segs[[3]]]]
-  if (is.null(code)) stop("unmapped NFC_QC value: ", segs[[3]])
-  qc_lo <- c(qc_lo, lo)
-  qc_hi <- c(qc_hi, hi)
-  qc_val <- c(qc_val, code)
+  excluded <- ranges(rows[property == "Full_Composition_Exclusion"])
+  qc_rows <- rows[property == "NFC_QC"]
+  if (!length(qc_rows)) stop("no NFC_QC rows in DerivedNormalizationProps.txt")
+  # Codes must match the C++ NfcQuickCheck enum emitted below.
+  qc_codes <- c(N = 1L, M = 2L)
+  qc <- vapply(qc_rows, function(segs) segs[[3]], character(1))
+  if (!all(qc %in% names(qc_codes))) {
+    stop("unmapped NFC_QC value: ", setdiff(qc, names(qc_codes))[[1]])
+  }
+  qc_ranges <- ranges(qc_rows)
+  list(
+    excluded = unlist(Map(seq.int, excluded[1L, ], excluded[2L, ])),
+    qc_lo = qc_ranges[1L, ], qc_hi = qc_ranges[2L, ],
+    qc_val = unname(qc_codes[qc])
+  )
 }
-if (!length(qc_lo)) stop("no NFC_QC rows found in DerivedNormalizationProps")
 
-# --- Canonical composition pairs ---
-comp_a <- integer(0)
-comp_b <- integer(0)
-comp_c <- integer(0)
-for (k in names(canon_decomp)) {
-  d <- canon_decomp[[k]]
-  if (length(d) != 2L) next # singletons never compose
-  cp <- as.integer(k)
-  if (exists(k, envir = fce, inherits = FALSE)) next
-  comp_a <- c(comp_a, d[[1]])
-  comp_b <- c(comp_b, d[[2]])
-  comp_c <- c(comp_c, cp)
+# The canonical composition pairs a + b = c, sorted by a, then b. A singleton
+# decomposition never composes.
+composition_pairs <- function(canon_decomp, excluded) {
+  c <- as.integer(names(canon_decomp))
+  is_pair <- lengths(canon_decomp) == 2L & !c %in% excluded
+  pairs <- vapply(canon_decomp[is_pair], identity, integer(2))
+  ord <- order(pairs[1L, ], pairs[2L, ])
+  list(
+    comp_a = unname(pairs[1L, ord]), comp_b = unname(pairs[2L, ord]),
+    comp_c = c[is_pair][ord]
+  )
 }
-ord <- order(comp_a, comp_b)
-comp_a <- comp_a[ord]
-comp_b <- comp_b[ord]
-comp_c <- comp_c[ord]
 
-# ---------------------------------------------------------------------------
 # IdnaMappingTable.txt: status + mapping. A ranged "mapped"/"deviation" row maps
 # every code point in the range to the same target sequence.
-# ---------------------------------------------------------------------------
-idna <- strip_comment(fetch("IdnaMappingTable.txt", idna_bases))
-idna <- idna[nzchar(idna)]
-
 status_code <- c(
   valid = 0L, ignored = 1L, mapped = 2L, deviation = 3L, disallowed = 4L,
   disallowed_STD3_valid = 5L, disallowed_STD3_mapped = 6L
 )
 
-idna_lo <- integer(0)
-idna_hi <- integer(0)
-idna_status <- integer(0)
-idna_map <- list()
-for (line in idna) {
-  segs <- trimws(strsplit(line, ";", fixed = TRUE)[[1]])
-  rng <- strsplit(segs[[1]], "..", fixed = TRUE)[[1]]
-  lo <- hex(rng[[1]])
-  hi <- if (length(rng) > 1L) hex(rng[[2]]) else lo
-  st <- segs[[2]]
-  mapping <- integer(0)
-  if (length(segs) >= 3L && nzchar(segs[[3]])) {
-    mapping <- hex(strsplit(segs[[3]], " ", fixed = TRUE)[[1]])
-  }
-  idna_lo <- c(idna_lo, lo)
-  idna_hi <- c(idna_hi, hi)
-  idna_status <- c(idna_status, status_code[[st]])
-  idna_map[[length(idna_map) + 1L]] <- mapping
-}
-ord <- order(idna_lo)
-idna_lo <- idna_lo[ord]
-idna_hi <- idna_hi[ord]
-idna_status <- idna_status[ord]
-idna_map <- idna_map[ord]
-
-# ---------------------------------------------------------------------------
-# Combining marks (general category Mn/Mc/Me) for UTS-46 rule V6.
-# ---------------------------------------------------------------------------
-is_mark_gc <- function(gc) gc %in% c("Mn", "Mc", "Me")
-mark_cps <- cp_vec[is_mark_gc(gc_vec)]
-for (r in seq_len(nrow(range_rows))) {
-  if (is_mark_gc(range_rows$gc[r])) {
-    mark_cps <- c(mark_cps, range_rows$lo[r]:range_rows$hi[r])
-  }
-}
-mark_cps <- sort(unique(mark_cps))
-
-# ---------------------------------------------------------------------------
-# Compress a sorted integer vector with associated values into [lo,hi]=value
-# ranges. Returns a data.frame(lo, hi, value).
-# ---------------------------------------------------------------------------
-to_ranges <- function(cps, values) {
-  o <- order(cps)
-  cps <- cps[o]
-  values <- values[o]
-  lo <- integer(0)
-  hi <- integer(0)
-  val <- integer(0)
-  i <- 1L
-  n <- length(cps)
-  while (i <= n) {
-    j <- i
-    while (j < n && cps[j + 1L] == cps[j] + 1L && values[j + 1L] == values[i]) {
-      j <- j + 1L
-    }
-    lo <- c(lo, cps[i])
-    hi <- c(hi, cps[j])
-    val <- c(val, values[i])
-    i <- j + 1L
-  }
-  data.frame(lo = lo, hi = hi, value = val)
+read_idna_table <- function(version) {
+  rows <- read_rows("IdnaMappingTable.txt", idna_bases(version), version)
+  ranges <- vapply(rows, function(segs) parse_range(segs[[1]]), integer(2))
+  ord <- order(ranges[1L, ])
+  list(
+    idna_lo = ranges[1L, ord],
+    idna_hi = ranges[2L, ord],
+    idna_status = vapply(
+      rows, function(segs) status_code[[segs[[2]]]], integer(1)
+    )[ord],
+    idna_map = lapply(rows, function(segs) {
+      if (length(segs) < 3L || !nzchar(segs[[3]])) return(integer(0))
+      hex(strsplit(segs[[3]], " ", fixed = TRUE)[[1]])
+    })[ord]
+  )
 }
 
-ccc_cps <- as.integer(names(ccc_map))
-ccc_ranges <- to_ranges(ccc_cps, unname(ccc_map))
-mark_ranges <- to_ranges(mark_cps, rep(1L, length(mark_cps)))
-
-# ---------------------------------------------------------------------------
 # Bidi_Class (extracted/DerivedBidiClass.txt) for RFC 5893 CheckBidi and
 # Joining_Type (extracted/DerivedJoiningType.txt) for IDNA2008 ContextJ
 # CheckJoiners. These files give explicit [lo..hi]; value rows. Only code
 # points that survive UTS-46 mapping reach these checks, so unlisted code
 # points default to the dominant value (Bidi_Class L, Joining_Type U =
 # Non_Joining) in the C++ accessor without affecting any validatable label.
-# ---------------------------------------------------------------------------
-ucd_extracted <- sprintf("%s/extracted", ucd_base)
-
-parse_prop_ranges <- function(name, base, value_map) {
-  lines <- strip_comment(fetch(name, base))
-  lines <- lines[nzchar(lines)]
-  lo <- integer(0)
-  hi <- integer(0)
-  val <- integer(0)
-  for (line in lines) {
-    segs <- trimws(strsplit(line, ";", fixed = TRUE)[[1]])
-    rng <- strsplit(segs[[1]], "..", fixed = TRUE)[[1]]
-    l <- hex(rng[[1]])
-    h <- if (length(rng) > 1L) hex(rng[[2]]) else l
-    code <- value_map[[segs[[2]]]]
-    if (is.null(code)) stop("unmapped property value: ", segs[[2]])
-    lo <- c(lo, l)
-    hi <- c(hi, h)
-    val <- c(val, code)
+read_extracted <- function(name, version, value_map) {
+  rows <- read_rows(name, sprintf("%s/extracted", ucd_base(version)), version)
+  ranges <- vapply(rows, function(segs) parse_range(segs[[1]]), integer(2))
+  value <- vapply(rows, function(segs) segs[[2]], character(1))
+  if (!all(value %in% names(value_map))) {
+    stop("unmapped property value: ", setdiff(value, names(value_map))[[1]])
   }
-  o <- order(lo)
-  lo <- lo[o]
-  hi <- hi[o]
-  val <- val[o]
-  # Coalesce adjacent ranges that carry the same value.
-  klo <- integer(0)
-  khi <- integer(0)
-  kval <- integer(0)
-  i <- 1L
-  n <- length(lo)
-  while (i <= n) {
-    j <- i
-    while (j < n && hi[j] + 1L == lo[j + 1L] && val[j + 1L] == val[i]) {
-      j <- j + 1L
-    }
-    klo <- c(klo, lo[i])
-    khi <- c(khi, hi[j])
-    kval <- c(kval, val[i])
-    i <- j + 1L
-  }
-  data.frame(lo = klo, hi = khi, value = kval)
+  o <- order(ranges[1L, ])
+  coalesce(ranges[1L, o], ranges[2L, o], unname(value_map[value[o]]))
 }
 
 # Codes must match the C++ BidiClass / JoiningType enums emitted below.
-bidi_values <- list(
+bidi_values <- c(
   L = 0L, R = 1L, AL = 2L, AN = 3L, EN = 4L, ES = 5L, ET = 6L, CS = 7L,
   NSM = 8L, BN = 9L, B = 10L, S = 11L, WS = 12L, ON = 13L, LRE = 14L,
   LRO = 15L, RLE = 16L, RLO = 17L, PDF = 18L, LRI = 19L, RLI = 20L,
   FSI = 21L, PDI = 22L
 )
-joining_values <- list(U = 0L, C = 1L, D = 2L, L = 3L, R = 4L, T = 5L)
+joining_values <- c(U = 0L, C = 1L, D = 2L, L = 3L, R = 4L, T = 5L)
 
-bidi_ranges <- parse_prop_ranges(
-  "DerivedBidiClass.txt", ucd_extracted, bidi_values
-)
-joining_ranges <- parse_prop_ranges(
-  "DerivedJoiningType.txt", ucd_extracted,
-  joining_values
-)
+load_version <- function(version) {
+  characters <- read_unicode_data(version)
+  props <- read_normalization_props(version)
+  c(
+    characters,
+    list(
+      full_decomp = expand_decomposition(characters$canon_decomp),
+      bidi_ranges = read_extracted(
+        "DerivedBidiClass.txt", version, bidi_values
+      ),
+      joining_ranges = read_extracted(
+        "DerivedJoiningType.txt", version, joining_values
+      )
+    ),
+    props[c("qc_lo", "qc_hi", "qc_val")],
+    composition_pairs(characters$canon_decomp, props$excluded),
+    read_idna_table(version)
+  )
+}
+
+# The rest of this script works on this version's data under the names that
+# load_version() gives it: ccc_ranges, idna_lo and so on.
+invisible(list2env(load_version(unicode_version), environment()))
 
 max_cp <- 0x10FFFFL
 n_cp <- max_cp + 1L
