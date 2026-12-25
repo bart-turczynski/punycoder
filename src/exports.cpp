@@ -1,7 +1,8 @@
 #include <Rcpp.h>
 
 #include <cstdint>
-#include <exception>
+#include <limits>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -17,11 +18,29 @@ namespace {
 using DomainFn = std::string (*)(
     const std::string& domain, const punycoder::LabelBackend& backend, bool strict);
 
+// The longest string R holds, in bytes.
+constexpr std::size_t kMaxRString = std::numeric_limits<int>::max();
+
+// A result as an R string. Rcpp::String hands R the length as an int, so a
+// longer one would come back negative or cut short (#31).
+Rcpp::String r_string(
+    const std::string& value, std::size_t max_bytes = kMaxRString
+) {
+    if (value.size() > max_bytes) {
+        Rcpp::stop("a result is longer than R can hold in one string");
+    }
+    return Rcpp::String(value, CE_UTF8);
+}
+
+// Only a PunycoderError says something about the name. Any other exception, for
+// example for a lack of memory, leaves here and is an R error in both modes
+// (#31).
 Rcpp::CharacterVector transform_strings(
     const Rcpp::CharacterVector& input,
     bool strict,
     const char* error_prefix,
-    DomainFn fn
+    DomainFn fn,
+    std::size_t max_bytes = kMaxRString
 ) {
     const punycoder::LabelBackend backend = punycoder::select_label_backend();
     Rcpp::CharacterVector output(input.size());
@@ -35,8 +54,8 @@ Rcpp::CharacterVector transform_strings(
 
             const std::string value =
                 fn(Rcpp::as<std::string>(input[i]), backend, strict);
-            output[i] = Rcpp::String(value, CE_UTF8);
-        } catch (const std::exception& e) {
+            output[i] = r_string(value, max_bytes);
+        } catch (const punycoder::PunycoderError& e) {
             if (strict) {
                 Rcpp::stop("%s: %s", error_prefix, e.what());
             }
@@ -78,8 +97,8 @@ BackendAnswers ask_backend(
         try {
             const std::string value =
                 fn(Rcpp::as<std::string>(input[i]), backend, strict);
-            answers.results[i] = Rcpp::String(value, CE_UTF8);
-        } catch (const std::exception& e) {
+            answers.results[i] = r_string(value);
+        } catch (const punycoder::PunycoderError& e) {
             answers.errors[i] = Rcpp::String(e.what(), CE_UTF8);
         }
     }
@@ -130,13 +149,7 @@ Rcpp::List validate_domain_cpp(Rcpp::CharacterVector domains, bool strict = true
             error_codes[i] = Rcpp::CharacterVector::create(
                 punycoder::error_code_name(e.code())
             );
-        } catch (const std::exception& e) {  // # nocov start
-            // Defensive: check_domain only throws PunycoderError;
-            // this arm catches non-domain exceptions (e.g. std::bad_alloc).
-            valid[i] = false;
-            errors[i] = Rcpp::CharacterVector::create(e.what());
-            error_codes[i] = Rcpp::CharacterVector::create("unknown_error");
-        }  // # nocov end
+        }
     }
 
     return Rcpp::List::create(
@@ -237,7 +250,7 @@ Rcpp::CharacterVector host_normalize_cpp(Rcpp::CharacterVector x,
 
         const punycoder::HostNormalizeResult result =
             punycoder::host_normalize_one(Rcpp::as<std::string>(x[i]), opts);
-        out[i] = result.valid ? Rcpp::String(result.value) : NA_STRING;
+        out[i] = result.valid ? r_string(result.value) : NA_STRING;
     }
 
     out.attr("names") = x.attr("names");
@@ -302,6 +315,25 @@ double encode_call_count_cpp() {
     return static_cast<double>(punycoder::punycode_encode_call_count());
 }
 
+// Test-only: what puny_encode() and puny_decode() do with a result over the
+// length R can hold, without making one of 2 GB, and with a lack of memory
+// (#31). The codec here returns the name as it is, and the empty name is the one
+// it has no memory for.
+//
+// [[Rcpp::export]]
+Rcpp::CharacterVector transform_limits_cpp(Rcpp::CharacterVector x, bool strict,
+                                           int max_bytes) {
+    const DomainFn codec = [](const std::string& domain,
+                              const punycoder::LabelBackend&, bool) {
+        if (domain.empty()) {
+            throw std::bad_alloc();
+        }
+        return domain;
+    };
+    return transform_strings(x, strict, "Error", codec,
+                             static_cast<std::size_t>(max_bytes));
+}
+
 // Test-only: NFC of each string under one shipped version's tables, so the
 // suite can check nfc() alone against Unicode's NormalizationTest file (#13).
 // host_normalize() cannot stand in for it: mapping runs first there, and most
@@ -324,9 +356,8 @@ Rcpp::CharacterVector nfc_cpp(Rcpp::CharacterVector x,
         }
         const std::vector<uint32_t> cps =
             punycoder::utf8_to_codepoints(Rcpp::as<std::string>(x[i]));
-        out[i] = Rcpp::String(
-            punycoder::codepoints_to_utf8(punycoder::nfc_at_version(cps, version)),
-            CE_UTF8
+        out[i] = r_string(
+            punycoder::codepoints_to_utf8(punycoder::nfc_at_version(cps, version))
         );
     }
     return out;

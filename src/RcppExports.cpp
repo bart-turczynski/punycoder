@@ -126,6 +126,19 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// transform_limits_cpp
+Rcpp::CharacterVector transform_limits_cpp(Rcpp::CharacterVector x, bool strict, int max_bytes);
+RcppExport SEXP _punycoder_transform_limits_cpp(SEXP xSEXP, SEXP strictSEXP, SEXP max_bytesSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< bool >::type strict(strictSEXP);
+    Rcpp::traits::input_parameter< int >::type max_bytes(max_bytesSEXP);
+    rcpp_result_gen = Rcpp::wrap(transform_limits_cpp(x, strict, max_bytes));
+    return rcpp_result_gen;
+END_RCPP
+}
 // nfc_cpp
 Rcpp::CharacterVector nfc_cpp(Rcpp::CharacterVector x, std::string unicode_version);
 RcppExport SEXP _punycoder_nfc_cpp(SEXP xSEXP, SEXP unicode_versionSEXP) {
@@ -150,6 +163,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_punycoder_normalization_label_length_limit_cpp", (DL_FUNC) &_punycoder_normalization_label_length_limit_cpp, 1},
     {"_punycoder_unicode_versions_cpp", (DL_FUNC) &_punycoder_unicode_versions_cpp, 0},
     {"_punycoder_encode_call_count_cpp", (DL_FUNC) &_punycoder_encode_call_count_cpp, 0},
+    {"_punycoder_transform_limits_cpp", (DL_FUNC) &_punycoder_transform_limits_cpp, 3},
     {"_punycoder_nfc_cpp", (DL_FUNC) &_punycoder_nfc_cpp, 2},
     {NULL, NULL, 0}
 };

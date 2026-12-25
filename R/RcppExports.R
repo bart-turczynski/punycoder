@@ -41,6 +41,10 @@ encode_call_count_cpp <- function() {
     .Call(`_punycoder_encode_call_count_cpp`)
 }
 
+transform_limits_cpp <- function(x, strict, max_bytes) {
+    .Call(`_punycoder_transform_limits_cpp`, x, strict, max_bytes)
+}
+
 nfc_cpp <- function(x, unicode_version) {
     .Call(`_punycoder_nfc_cpp`, x, unicode_version)
 }

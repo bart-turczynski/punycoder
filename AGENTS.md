@@ -63,7 +63,7 @@ Declarations live in `src/punycoder_core.h`, except those of the `xn--` label la
 - `punycoder_utf8.cpp` — UTF-8 ↔ codepoint conversion and ASCII helpers.
 - `punycoder_domain.cpp` — `encode_domain`, `decode_domain` and `check_domain` (behind `validate_domain()`). All three put each label through one routine, `append_label()`: the length, hyphen and character rules live there and apply `strict`; the `xn--` rules are in `punycoder_label.cpp`. All three refuse a URL first; only check applies the DNS length limits.
 - `punycoder_errors.cpp` — `PunycoderError`, whose constructor holds the canonical `ErrorCode` → text map; `throw_error(ErrorCode)` throws one. Only the UTF-8 codec and the domain layer throw. **R-facing error message prefixes are part of the contract** (per ARCHITECTURE.md, "Native Code") — `exports.cpp` adds prefixes like `"Error encoding domain: …"`. Don't change those strings without bumping tests.
-- `exports.cpp` — Rcpp boundary: NA handling, strict-vs-non-strict error policy (strict → `Rcpp::stop`; non-strict → return `NA_character_`), and the `compare_backends_cpp` / `backend_info_cpp` / `encode_call_count_cpp` / `nfc_cpp` hooks used by tests.
+- `exports.cpp` — Rcpp boundary: NA handling, strict-vs-non-strict error policy (strict → `Rcpp::stop`; non-strict → return `NA_character_`), and the `compare_backends_cpp` / `backend_info_cpp` / `encode_call_count_cpp` / `nfc_cpp` / `transform_limits_cpp` hooks used by tests. Only a `PunycoderError` becomes `NA`; any other exception, such as `std::bad_alloc`, is an R error in both modes (#31).
 
 ### Backend selection
 
