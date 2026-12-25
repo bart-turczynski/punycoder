@@ -59,12 +59,9 @@ test_that("non-strict decode of a non-ACE Unicode label passes through", {
 })
 
 test_that("fallback decode rejects non-LDH A-label input (PUNY-ypjwnagl)", {
-  # A valid A-label is letter-digit-hyphen; literal (basic) code points that are
-  # not LDH -- '(' ')' ',' '%' etc. -- must be rejected, not decoded, so the
-  # in-tree fallback agrees with libidn2 rather than passing punctuation on.
-  # strict mode is rejected earlier by the domain layer's LDH check; non-strict
-  # reaches the fallback decoder, which now surfaces NA instead of a lenient
-  # best-effort string.
+  # The ASCII an A-label holds as it is must be letters, digits, hyphens or `_`
+  # (#21); '(' ')' ',' '%' etc. are refused, not passed on, as libidn2 does.
+  # Strict mode refuses them earlier, in the domain layer.
   non_ldh <- c(
     "xn--(o)-ge4ax01c3t74t",  # parentheses
     "xn--6,-r4e6182wo1ra",    # comma

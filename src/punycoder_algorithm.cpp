@@ -276,10 +276,13 @@ Decoded punycode_decode(const std::string& label, bool any_ascii) {
     if (pos != std::string::npos && pos >= payload_start) {
         for (size_t j = payload_start; j < pos; ++j) {
             unsigned char c = static_cast<unsigned char>(label[j]);
-            // A valid A-label is letter-digit-hyphen, so its literal (basic)
-            // code points must be LDH. libidn2 enforces this; the in-tree
-            // fallback matches it (PUNY-ypjwnagl) rather than passing
-            // punctuation such as '(' ')' ',' '%' through. The Bootstring
+            // The literal (basic) code points may be letters, digits, hyphens
+            // and "_", as in libidn2: other punctuation such as '(' ')' ','
+            // '%' is refused rather than passed through (PUNY-ypjwnagl). A
+            // valid A-label has no "_" either, but DNS names do ("_dmarc"),
+            // and callers that hold names to the host rules refuse it
+            // themselves: the domain layer under `strict` before decoding,
+            // host_normalize() under UseSTD3ASCIIRules after. The Bootstring
             // payload after the delimiter is already constrained to a-z0-9 by
             // decode_digit().
             //
@@ -290,15 +293,15 @@ Decoded punycode_decode(const std::string& label, bool any_ascii) {
             // The >= 0x80 guard is always on, whatever any_ascii says: basic
             // code points are ASCII by definition (RFC 3492 section 5). It is
             // defense in depth for C++ callers. From R it is unreachable as a
-            // distinct outcome: without any_ascii the LDH test rejects the byte
-            // anyway, and with it is_canonical_alabel() rejects any A-label
-            // that is not pure ASCII.
+            // distinct outcome: without any_ascii the test below rejects the
+            // byte anyway, and with it is_canonical_alabel() rejects any
+            // A-label that is not pure ASCII.
             if (c >= 0x80) {
                 return ErrorCode::invalid_basic_code_point;
             }
-            bool ldh = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                       (c >= '0' && c <= '9') || c == '-';
-            if (!any_ascii && !ldh) {
+            bool allowed = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                           (c >= '0' && c <= '9') || c == '-' || c == '_';
+            if (!any_ascii && !allowed) {
                 return ErrorCode::invalid_basic_code_point;
             }
             output.push_back(static_cast<uint32_t>(c));

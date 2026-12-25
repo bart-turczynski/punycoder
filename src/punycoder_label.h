@@ -93,8 +93,9 @@ struct LabelRules {
     LabelBackend backend;
     // The longest A-label read or written, in octets.
     std::size_t max_length;
-    // Whether an A-label may hold ASCII other than letters, digits and hyphens
-    // before its last hyphen: host_normalize(use_std3 = FALSE) (PUNY-nqbqcgow).
+    // Whether an A-label may hold ASCII other than letters, digits, hyphens and
+    // "_" before its last hyphen: host_normalize(use_std3 = FALSE)
+    // (PUNY-nqbqcgow).
     bool any_ascii;
 };
 

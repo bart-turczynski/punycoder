@@ -216,6 +216,45 @@ test_that("no build decodes to what is not a Unicode character", {
   expect_identical(host_normalize(refused), rep(NA_character_, 7))
 })
 
+# Every ASCII character but the full stop, which would end the label.
+ascii_characters <- rawToChar(as.raw(c(1:45, 47:127)), multiple = TRUE)
+
+test_that("beside non-ASCII, only letters, digits, - and _ are decoded", {
+  # Each label is "a", the character and U+00E9. Without `strict`, puny_encode()
+  # makes such labels, and "_" is in real DNS names; in 1.3.0 only libidn2 took
+  # it back.
+  labels <- paste0("xn--a", ascii_characters, "-cja")
+  decoded <- paste0("a", ascii_characters, "\u00e9")
+  decoded[!grepl("[A-Za-z0-9_-]", ascii_characters)] <- NA
+
+  expect_identical(puny_decode(labels, strict = FALSE), decoded)
+  expect_identical(
+    validate_domain(labels, strict = FALSE)$valid, !is.na(decoded)
+  )
+  d <- backend_decisions(labels, "decode_domain", strict = FALSE)
+  expect_identical(d$fb_out, decoded)
+  if (d$available) {
+    expect_identical(d$li_out, decoded)
+  }
+
+  # The rules for host names refuse "_" as before.
+  expect_error(puny_decode("xn--a_-cja", strict = TRUE), "ASCII domain labels")
+  expect_false(validate_domain("xn--a_-cja", strict = TRUE)$valid)
+  expect_identical(host_normalize("xn--a_-cja"), NA_character_)
+})
+
+test_that("a name with an underscore decodes again when not strict", {
+  names <- c(
+    "foo_\u00e9.com", "Foo_\u00c9_bar.com", "_\u00e9.test", "_a.\u00fc_"
+  )
+  encoded <- c(
+    "xn--foo_-epa.com", "xn--Foo__bar-5sa.com", "xn--_-bga.test", "_a.xn--_-dha"
+  )
+  expect_identical(puny_encode(names, strict = FALSE), encoded)
+  expect_identical(puny_decode(encoded, strict = FALSE), names)
+  expect_error(puny_encode(names[[1]], strict = TRUE), "ASCII domain labels")
+})
+
 # --- Fallback correctness without libidn2 ---------------------------------
 #
 # When libidn2 is present the public API routes label work through it, so the

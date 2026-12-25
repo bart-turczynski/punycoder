@@ -37,8 +37,8 @@ std::string format_error(ErrorCode code, const char* detail) {
         return "Invalid punycode label";
     case ErrorCode::punycode_overflow:
         return "Punycode overflow";
-    // Reached when the fallback decoder rejects a non-LDH literal code point
-    // in an A-label (PUNY-ypjwnagl), e.g. non-strict puny_decode("xn--(o)-...").
+    // Reached when the fallback decoder rejects literal punctuation other than
+    // "-" and "_" in an A-label (PUNY-ypjwnagl), e.g. non-strict puny_decode("xn--(o)-...").
     case ErrorCode::invalid_basic_code_point:
         return "Invalid basic code point in punycode";
     case ErrorCode::truncated_punycode_input:
