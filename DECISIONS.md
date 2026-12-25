@@ -770,9 +770,11 @@ not CheckHyphens, the label must not begin with 'xn--'"; it was missing. The
 strict path gives the same results as before, because CheckHyphens refuses the
 same labels. It is a relaxed-path accept/reject change, so `-v5` → `-v6`, on the
 same ground as the amendment above. The §8 monotone clause still holds: a label
-this rule refuses was refused with the flag on too. Consequences: `rurl`, which
-always runs with the flag off and tests this rule itself, accepts a punycoder
-with or without it since rurl#75; `pslr` rebuilds its index once.
+this rule refuses was refused with the flag on too. Consequences: `rurl` always
+runs with the flag off, so under `whatwg` a non-ASCII host with such a label
+(`http://bücher.xn--xn---epa/`) becomes an error, as in Node; all-ASCII hosts do
+not change. Its tests accept a punycoder with or without the rule since rurl#75.
+`pslr` rebuilds its index once.
 
 ## ADR-019 — An opt-in uncapped profile, bounded by a measured ceiling
 
