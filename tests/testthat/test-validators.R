@@ -451,6 +451,18 @@ test_that("a name with more than one fault reports a stable code", {
   expect_identical(code(strrep("é", 130)), "encoded_label_too_long")
 })
 
+test_that("strict checks name the rule a label breaks", {
+  # Planted bugs that no other test caught (#17).
+  code <- function(x) validate_domain(x, strict = TRUE)$error_codes[[1]]
+  expect_identical(code("ab-.com"), "domain_label_hyphen")
+  expect_identical(code("www.ab-"), "domain_label_hyphen")
+  expect_error(puny_encode("ab-.com", strict = TRUE), "end with hyphen")
+  # The hyphen rule is checked before the characters.
+  expect_identical(code("-a_b.com"), "domain_label_hyphen")
+  # An ASCII label is too long as it stands, not in its encoded form.
+  expect_identical(code(strrep("a", 64)), "domain_label_too_long")
+})
+
 test_that("strict = FALSE does not check DNS lengths", {
   long <- c(
     paste0("é", strrep("a", 60), ".com"),

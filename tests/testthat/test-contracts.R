@@ -28,7 +28,8 @@ test_that("puny_* reject URL-shaped input across every guard branch", {
     "a?b",             # query delimiter
     "a#b",             # fragment delimiter
     "a@b",             # userinfo delimiter
-    "tel:123"          # scheme-like prefix
+    "tel:123",         # scheme-like prefix
+    "h323:a"           # a scheme with digits in it
   )
   for (u in url_shaped) {
     expect_error(puny_encode(u, strict = TRUE), "looks like a URL")
@@ -70,6 +71,15 @@ test_that("fallback decode rejects an empty Bootstring payload (rxvwqsou)", {
   # decodes to nothing and is not a valid A-label. Echoing it back would hide a
   # failure from the caller, so non-strict returns NA and strict errors.
   expect_strict_contract(puny_decode, "xn---", "^Error decoding domain:")
+})
+
+test_that("the label cap is 1024 octets", {
+  at_cap <- strrep("a", 1024)
+  expect_identical(puny_encode(at_cap, strict = FALSE), at_cap)
+  expect_identical(puny_decode(at_cap, strict = FALSE), at_cap)
+  over <- strrep("a", 1025)
+  expect_identical(puny_encode(over, strict = FALSE), NA_character_)
+  expect_identical(puny_decode(over, strict = FALSE), NA_character_)
 })
 
 test_that("oversized labels are bounded in both strict and non-strict mode", {
