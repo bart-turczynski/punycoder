@@ -131,12 +131,8 @@ const char* error_code_name(ErrorCode code) noexcept {
         return "domain_label_hyphen";
     case ErrorCode::ascii_domain_characters:
         return "ascii_domain_characters";
-    // # nocov start
-    // Thrown only by the puny_* URL guard, never surfaced through
-    // validate_domain's error_code_name path.
     case ErrorCode::looks_like_url:
         return "looks_like_url";
-    // # nocov end
     case ErrorCode::encoded_label_too_long:
         return "encoded_label_too_long";
     case ErrorCode::label_length_limit:

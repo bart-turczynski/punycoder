@@ -117,8 +117,8 @@ LabelBackend select_label_backend(
 );
 
 // The domain layer: a name, label by label. Each throws PunycoderError for a
-// name it refuses. encode_domain() and decode_domain() back puny_encode() and
-// puny_decode(): they refuse a URL and apply no DNS length limit.
+// name it refuses, a URL among them. encode_domain() and decode_domain() back
+// puny_encode() and puny_decode() and apply no DNS length limit.
 // check_domain() backs validate_domain(): under `strict` it applies the DNS
 // limits, and it returns when the name is valid.
 std::string encode_domain(

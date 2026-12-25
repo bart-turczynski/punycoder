@@ -122,8 +122,8 @@ See ADR-009.
    `append_label()` and hands a non-ASCII one to the backend, which returns its
    `xn--` form (RFC 3492). `puny_decode()` and `validate_domain()` take the same
    path through `decode_domain()` and `check_domain()`; only the last applies
-   the DNS length limits, does not refuse a URL, and puts a refusal in its
-   result instead of step 4.
+   the DNS length limits, and it puts a refusal in its result instead of
+   step 4.
 4. On failure: strict → `Rcpp::stop` with a contract prefix; non-strict →
    `NA_character_` for that element.
 

@@ -10,6 +10,8 @@
 
 * The profile token is now `uts46-nontransitional-std3-v6` because `host_normalize(check_hyphens = FALSE)` now returns `NA` for a label whose decoded form begins with `xn--`, per UTS #46 §4.1 criterion 4 (#16).
 
+* `validate_domain()` reports URL-shaped input as `looks_like_url`: with `strict = FALSE` it was valid, with `strict = TRUE` it had another code, mostly `ascii_domain_characters` (#19).
+
 * punycoder now requires R >= 4.1.0, up from 3.5.0 (`SEOR-wxelnnmt`).
 
 * The option `punycoder.encoding` is gone; the package set it but never read it (#12).

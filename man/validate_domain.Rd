@@ -32,6 +32,15 @@ Validates domain names according to RFC standards, checking for
 proper format, length restrictions, and character requirements.
 Supports both Unicode and ASCII domain names.
 }
+\details{
+Input that looks like a URL (\code{"https://example.com/"},
+\code{"user@example.com"}, \code{"example.com:80"}) is invalid whatever
+\code{strict} is, with the error code \code{"looks_like_url"}, as
+\code{\link{puny_encode}} refuses it too. Extract the host first, for example
+with \code{rurl::get_host()}. A port is only recognized after a name that
+could be a URL scheme, so \code{"1.2.3.4:80"} is valid with
+\code{strict = FALSE}.
+}
 \examples{
 validate_domain("example.com")
 validate_domain("caf\u00E9.example.com")

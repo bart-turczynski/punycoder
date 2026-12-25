@@ -147,7 +147,8 @@ R functions, the `*_cpp` shims, and the entire `punycoder_url.cpp` URL
 parser/host-classifier are gone. New host work goes through `host_normalize()` /
 `puny_*`; URL parsing/canonicalization belongs upstack in `rurl`.
 `puny_encode`/`puny_decode` still reject URL-shaped input
-(`looks_like_url_input()`) with an actionable error pointing at `rurl`.
+(`looks_like_url_input()`) with an actionable error pointing at `rurl`, and
+`validate_domain()` calls it invalid with the same error, strict or not (#19).
 
 **Consequences.** punycoder no longer exposes any URL surface — it is a pure
 IDNA/Punycode/host-normalization engine. The URL-only citations (RFC 3986/3987,

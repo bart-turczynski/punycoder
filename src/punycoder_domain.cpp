@@ -24,9 +24,8 @@ bool is_valid_ascii_domain_char(unsigned char c) {
 constexpr size_t kMaxDnsLabelOctets = 63;
 constexpr size_t kMaxDnsNameOctets = 253;
 
-// Why a name is read. The checks are the same but for these: `check` does not
-// refuse a URL, only `check` applies the DNS limits, and only `encode` caps the
-// A-label it makes.
+// Why a name is read. The checks are the same but for these: only `check`
+// applies the DNS limits, and only `encode` caps the A-label it makes.
 enum class Purpose { encode, decode, check };
 
 // Code points in UTF-8 text: every byte but the continuation bytes. Never more
@@ -190,7 +189,7 @@ std::string read_domain(
     const LabelBackend& backend,
     bool strict
 ) {
-    if (purpose != Purpose::check && looks_like_url_input(domain)) {
+    if (looks_like_url_input(domain)) {
         throw PunycoderError(ErrorCode::looks_like_url);
     }
 
