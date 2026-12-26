@@ -15,7 +15,6 @@ Rcpp::CharacterVector puny_encode_cpp(Rcpp::CharacterVector domains, bool strict
 RcppExport SEXP _punycoder_puny_encode_cpp(SEXP domainsSEXP, SEXP strictSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type domains(domainsSEXP);
     Rcpp::traits::input_parameter< bool >::type strict(strictSEXP);
     rcpp_result_gen = Rcpp::wrap(puny_encode_cpp(domains, strict));
@@ -27,7 +26,6 @@ Rcpp::CharacterVector puny_decode_cpp(Rcpp::CharacterVector domains, bool strict
 RcppExport SEXP _punycoder_puny_decode_cpp(SEXP domainsSEXP, SEXP strictSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type domains(domainsSEXP);
     Rcpp::traits::input_parameter< bool >::type strict(strictSEXP);
     rcpp_result_gen = Rcpp::wrap(puny_decode_cpp(domains, strict));
@@ -39,7 +37,6 @@ Rcpp::List validate_domain_cpp(Rcpp::CharacterVector domains, bool strict);
 RcppExport SEXP _punycoder_validate_domain_cpp(SEXP domainsSEXP, SEXP strictSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type domains(domainsSEXP);
     Rcpp::traits::input_parameter< bool >::type strict(strictSEXP);
     rcpp_result_gen = Rcpp::wrap(validate_domain_cpp(domains, strict));
@@ -51,7 +48,6 @@ Rcpp::List backend_info_cpp();
 RcppExport SEXP _punycoder_backend_info_cpp() {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     rcpp_result_gen = Rcpp::wrap(backend_info_cpp());
     return rcpp_result_gen;
 END_RCPP
@@ -61,7 +57,6 @@ Rcpp::List compare_backends_cpp(Rcpp::CharacterVector input, std::string mode, b
 RcppExport SEXP _punycoder_compare_backends_cpp(SEXP inputSEXP, SEXP modeSEXP, SEXP strictSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type input(inputSEXP);
     Rcpp::traits::input_parameter< std::string >::type mode(modeSEXP);
     Rcpp::traits::input_parameter< bool >::type strict(strictSEXP);
@@ -74,7 +69,6 @@ Rcpp::CharacterVector host_normalize_cpp(Rcpp::CharacterVector x, Rcpp::List set
 RcppExport SEXP _punycoder_host_normalize_cpp(SEXP xSEXP, SEXP settingsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type x(xSEXP);
     Rcpp::traits::input_parameter< Rcpp::List >::type settings(settingsSEXP);
     rcpp_result_gen = Rcpp::wrap(host_normalize_cpp(x, settings));
@@ -86,7 +80,6 @@ int normalization_label_length_limit_cpp(Rcpp::List settings);
 RcppExport SEXP _punycoder_normalization_label_length_limit_cpp(SEXP settingsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::List >::type settings(settingsSEXP);
     rcpp_result_gen = Rcpp::wrap(normalization_label_length_limit_cpp(settings));
     return rcpp_result_gen;
@@ -97,7 +90,6 @@ Rcpp::List unicode_versions_cpp();
 RcppExport SEXP _punycoder_unicode_versions_cpp() {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     rcpp_result_gen = Rcpp::wrap(unicode_versions_cpp());
     return rcpp_result_gen;
 END_RCPP
@@ -107,7 +99,6 @@ double encode_call_count_cpp();
 RcppExport SEXP _punycoder_encode_call_count_cpp() {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     rcpp_result_gen = Rcpp::wrap(encode_call_count_cpp());
     return rcpp_result_gen;
 END_RCPP
@@ -117,7 +108,6 @@ Rcpp::CharacterVector transform_limits_cpp(Rcpp::CharacterVector x, bool strict,
 RcppExport SEXP _punycoder_transform_limits_cpp(SEXP xSEXP, SEXP strictSEXP, SEXP max_bytesSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type x(xSEXP);
     Rcpp::traits::input_parameter< bool >::type strict(strictSEXP);
     Rcpp::traits::input_parameter< int >::type max_bytes(max_bytesSEXP);
@@ -130,7 +120,6 @@ Rcpp::CharacterVector nfc_cpp(Rcpp::CharacterVector x);
 RcppExport SEXP _punycoder_nfc_cpp(SEXP xSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type x(xSEXP);
     rcpp_result_gen = Rcpp::wrap(nfc_cpp(x));
     return rcpp_result_gen;

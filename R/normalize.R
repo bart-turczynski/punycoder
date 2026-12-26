@@ -7,8 +7,8 @@
 #' conversion to lowercase ASCII A-labels, and DNS length verification, while
 #' preserving whether the input carried a single terminal root dot.
 #'
-#' Letters that look alike stay different characters: `example.test` with a
-#' Cyrillic `a` is a valid host of its own.
+#' It doesn't look for letters that look alike: `example.test` with a Cyrillic
+#' `a` is a valid host of its own.
 #'
 #' Unlike [puny_encode()], invalid input is reported by returning
 #' `NA_character_` (never by aborting), so a caller can layer its own policy.

@@ -10,15 +10,17 @@ puny_encode(x, strict = getOption("punycoder.strict", TRUE))
 \item{x}{Character vector of Unicode domain names to encode}
 
 \item{strict}{Logical. \code{TRUE}, the default, stops at the first name that
-breaks a rule. \code{FALSE} gives \code{NA} for a name that can't be converted, and
+breaks a rule, with an error that gives its position if \code{x} has several
+elements. \code{FALSE} gives \code{NA} for a name that can't be converted, and
 applies fewer rules: see below. The option \code{punycoder.strict} changes the
 default. Neither value applies the DNS length limits.}
 }
 \value{
 A character vector the same length as \code{x}, with each element
-containing the ASCII punycode-encoded domain name. Elements corresponding
-to \code{NA} inputs are \code{NA_character_}. In non-strict mode, domains
-that fail encoding are also returned as \code{NA_character_}.
+containing the ASCII punycode-encoded domain name, and with its names. An
+element that is \code{NA} stays \code{NA}, and the call gives a warning.
+With \code{strict = FALSE}, a name that can't be encoded gives \code{NA}
+too, without a warning.
 }
 \description{
 Converts Unicode domain names to their ASCII Punycode (\verb{xn--})
@@ -31,8 +33,11 @@ or once encoded, is still rejected: 1024 is the longest label
 \code{\link[=puny_decode]{puny_decode()}} accepts.
 }
 \details{
-An ASCII label comes back as given, also one that is an \verb{xn--} label already;
-capitals make no difference there (\code{XN--P1AI}).
+An ASCII label comes back as given, capitals included, also one that is an
+\verb{xn--} label already: \code{"XN--P1AI"} stays \code{"XN--P1AI"}.
+
+To convert only names that keep every rule, use
+\code{x[validate_domain(x, strict = TRUE)$valid]}.
 
 With \code{strict = TRUE} every result decodes again. With \code{strict = FALSE} it
 does too, except where the input holds ASCII other than letters, digits,
@@ -49,19 +54,13 @@ package), use \code{\link[=host_normalize]{host_normalize()}}.
 \section{What \code{strict = FALSE} lets through}{
 
 \code{strict = FALSE} does more than give \code{NA} where \code{strict = TRUE} stops with an
-error. It also drops these rules:
-\itemize{
-\item ASCII characters must be letters, digits or hyphens;
-\item a label must not start or end with a hyphen, nor decode to one that does;
-\item an \verb{xn--} label must be what its decoded form encodes to.
-}
+error. It also drops two rules: ASCII characters must be letters, digits or
+hyphens, and a label must not start or end with a hyphen.
 
 So \code{"-x.test"}, \code{"a b.test"} and a name with a line break come back
 unchanged. An empty label, ill-formed UTF-8, an \verb{xn--} label that doesn't
 decode, a label over 1024 octets and text that looks like a URL still give
-\code{NA}. Where the result goes into a command or a URL, convert
-\code{x[validate_domain(x)$valid]}, or use \code{\link[=host_normalize]{host_normalize()}}, which gives \code{NA}
-for every name that breaks a rule.
+\code{NA}.
 }
 
 \examples{

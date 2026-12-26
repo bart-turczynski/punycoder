@@ -78,8 +78,8 @@ conversion to lowercase ASCII A-labels, and DNS length verification, while
 preserving whether the input carried a single terminal root dot.
 }
 \details{
-Letters that look alike stay different characters: \code{example.test} with a
-Cyrillic \code{a} is a valid host of its own.
+It doesn't look for letters that look alike: \code{example.test} with a Cyrillic
+\code{a} is a valid host of its own.
 
 Unlike \code{\link[=puny_encode]{puny_encode()}}, invalid input is reported by returning
 \code{NA_character_} (never by aborting), so a caller can layer its own policy.

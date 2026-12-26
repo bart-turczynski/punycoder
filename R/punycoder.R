@@ -9,8 +9,11 @@
 #' or once encoded, is still rejected: 1024 is the longest label
 #' [puny_decode()] accepts.
 #'
-#' An ASCII label comes back as given, also one that is an `xn--` label already;
-#' capitals make no difference there (`XN--P1AI`).
+#' An ASCII label comes back as given, capitals included, also one that is an
+#' `xn--` label already: `"XN--P1AI"` stays `"XN--P1AI"`.
+#'
+#' To convert only names that keep every rule, use
+#' `x[validate_domain(x, strict = TRUE)$valid]`.
 #'
 #' With `strict = TRUE` every result decodes again. With `strict = FALSE` it
 #' does too, except where the input holds ASCII other than letters, digits,
@@ -27,27 +30,24 @@
 #' @param x Character vector of Unicode domain names to encode
 #' @section What `strict = FALSE` lets through:
 #' `strict = FALSE` does more than give `NA` where `strict = TRUE` stops with an
-#' error. It also drops these rules:
-#'
-#' - ASCII characters must be letters, digits or hyphens;
-#' - a label must not start or end with a hyphen;
-#' - an `xn--` label must be what its decoded form encodes to.
+#' error. It also drops two rules: ASCII characters must be letters, digits or
+#' hyphens, and a label must not start or end with a hyphen.
 #'
 #' So `"-x.test"`, `"a b.test"` and a name with a line break come back
 #' unchanged. An empty label, ill-formed UTF-8, an `xn--` label that doesn't
 #' decode, a label over 1024 octets and text that looks like a URL still give
-#' `NA`. To convert only names that keep all the rules, use
-#' `x[validate_domain(x, strict = TRUE)$valid]`, or [host_normalize()], which
-#' gives `NA` for the others.
+#' `NA`.
 #'
 #' @param strict Logical. `TRUE`, the default, stops at the first name that
-#'   breaks a rule. `FALSE` gives `NA` for a name that can't be converted, and
+#'   breaks a rule, with an error that gives its position if `x` has several
+#'   elements. `FALSE` gives `NA` for a name that can't be converted, and
 #'   applies fewer rules: see below. The option `punycoder.strict` changes the
 #'   default. Neither value applies the DNS length limits.
 #' @return A character vector the same length as \code{x}, with each element
-#'   containing the ASCII punycode-encoded domain name. Elements corresponding
-#'   to \code{NA} inputs are \code{NA_character_}. In non-strict mode, domains
-#'   that fail encoding are also returned as \code{NA_character_}.
+#'   containing the ASCII punycode-encoded domain name, and with its names. An
+#'   element that is \code{NA} stays \code{NA}, and the call gives a warning.
+#'   With \code{strict = FALSE}, a name that can't be encoded gives \code{NA}
+#'   too, without a warning.
 #' @seealso \code{\link{puny_decode}} for the reverse operation,
 #'   \code{\link{host_normalize}} for IDNA/UTS-46 host normalization.
 #' @examples
@@ -81,9 +81,11 @@ puny_encode <- function(x, strict = getOption("punycoder.strict", TRUE)) {
 #' `"xn--p1ai"`. ASCII characters of the decoded label keep their case. A label
 #' that is not an `xn--` label comes back as given.
 #'
-#' An `xn--` label can stand for one with a hyphen at its start or end, such as
-#' `"xn----bga"` for `"-\u00E9"`. It decodes, but [puny_encode()] refuses the
-#' result under `strict = TRUE`.
+#' The result is for display. It can hold any non-ASCII character, a fullwidth
+#' slash or a line separator, say, also where [validate_domain()] calls the name
+#' valid. [puny_encode()] takes the result back, except for two kinds of labels:
+#' one of more than 1024 bytes in UTF-8 and, under `strict = TRUE`, one with a
+#' hyphen at its start or end, such as `"-\u00E9"` from `"xn----bga"`.
 #'
 #' Like [puny_encode()], this is a **low-level ASCII-Compatible Encoding
 #' helper, not an IDNA normalization API**: it does not apply UTS #46 mapping
@@ -93,9 +95,10 @@ puny_encode <- function(x, strict = getOption("punycoder.strict", TRUE)) {
 #' @inheritParams puny_encode
 #' @inheritSection puny_encode What `strict = FALSE` lets through
 #' @return A character vector the same length as \code{x}, with each element
-#'   containing the Unicode-decoded domain name. Elements corresponding to
-#'   \code{NA} inputs are \code{NA_character_}. In non-strict mode, domains
-#'   that fail decoding are also returned as \code{NA_character_}.
+#'   containing the Unicode-decoded domain name, and with its names. An element
+#'   that is \code{NA} stays \code{NA}, and the call gives a warning. With
+#'   \code{strict = FALSE}, a name that can't be decoded gives \code{NA} too,
+#'   without a warning.
 #' @seealso \code{\link{puny_encode}} for the reverse operation,
 #'   \code{\link{host_normalize}} for IDNA/UTS-46 host normalization.
 #' @examples

@@ -14,6 +14,9 @@
 #include "punycoder_unicode_version.h"
 #include "unicode_tables.h"
 
+// Every export says rng = false: nothing here is random, and by default Rcpp
+// writes .Random.seed into the user's workspace on each call (#45).
+
 namespace {
 
 // punycoder::encode_domain or punycoder::decode_domain.
@@ -34,6 +37,22 @@ Rcpp::String r_string(
     return Rcpp::String(value, CE_UTF8);
 }
 
+// Called for element `i` of a loop over names: lets R act on Ctrl-C and on
+// setTimeLimit() once in 1,024 names (#45). Rcpp::checkUserInterrupt() would
+// turn the error of a time limit into an interrupt, which
+// tryCatch(error = ) doesn't catch.
+void check_interrupt(R_xlen_t i) {
+    if (i % 1024 == 1023) {
+        Rcpp::unwindProtect([]() -> SEXP {
+            R_CheckUserInterrupt();
+            return R_NilValue;
+        });
+    }
+}
+
+// The result has the names of `input`. A strict error ends with the position of
+// the element, unless there is only one (#44).
+//
 // Only a PunycoderError says something about the name. Any other exception, for
 // example for a lack of memory, leaves here and is an R error in both modes
 // (#31).
@@ -48,6 +67,7 @@ Rcpp::CharacterVector transform_strings(
     Rcpp::CharacterVector output(input.size());
 
     for (R_xlen_t i = 0; i < input.size(); ++i) {
+        check_interrupt(i);
         try {
             if (Rcpp::CharacterVector::is_na(input[i])) {
                 output[i] = NA_STRING;
@@ -59,12 +79,15 @@ Rcpp::CharacterVector transform_strings(
             output[i] = r_string(value, max_bytes);
         } catch (const punycoder::PunycoderError& e) {
             if (strict) {
-                Rcpp::stop("%s: %s", error_prefix, e.what());
+                const std::string where = input.size() == 1
+                    ? "" : " (element " + std::to_string(i + 1) + ")";
+                Rcpp::stop("%s: %s%s", error_prefix, e.what(), where);
             }
             output[i] = NA_STRING;
         }
     }
 
+    output.attr("names") = input.attr("names");
     return output;
 }
 
@@ -138,19 +161,19 @@ BackendAnswers ask_backend(
 
 }  // namespace
 
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 Rcpp::CharacterVector puny_encode_cpp(Rcpp::CharacterVector domains, bool strict = true) {
     return transform_strings(
         domains, strict, "Error encoding domain", punycoder::encode_domain);
 }
 
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 Rcpp::CharacterVector puny_decode_cpp(Rcpp::CharacterVector domains, bool strict = true) {
     return transform_strings(
         domains, strict, "Error decoding domain", punycoder::decode_domain);
 }
 
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 Rcpp::List validate_domain_cpp(Rcpp::CharacterVector domains, bool strict = true) {
     R_xlen_t n = domains.size();
     Rcpp::LogicalVector valid(n);
@@ -159,6 +182,7 @@ Rcpp::List validate_domain_cpp(Rcpp::CharacterVector domains, bool strict = true
     punycoder::LabelBackend backend = punycoder::select_label_backend();
 
     for (R_xlen_t i = 0; i < n; ++i) {
+        check_interrupt(i);
         if (Rcpp::CharacterVector::is_na(domains[i])) {
             valid[i] = false;
             errors[i] = Rcpp::CharacterVector::create("Domain is NA");
@@ -190,7 +214,7 @@ Rcpp::List validate_domain_cpp(Rcpp::CharacterVector domains, bool strict = true
     );
 }
 
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 Rcpp::List backend_info_cpp() {
     punycoder::LabelBackend backend = punycoder::select_label_backend();
 
@@ -204,7 +228,7 @@ Rcpp::List backend_info_cpp() {
 // `mode` is "encode_domain" or "decode_domain". The libidn2 columns are all NA
 // in a build without it.
 //
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 Rcpp::List compare_backends_cpp(
     Rcpp::CharacterVector input,
     std::string mode,
@@ -240,7 +264,7 @@ Rcpp::List compare_backends_cpp(
 //
 // `settings` is a value of .normalize_settings().
 //
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 Rcpp::CharacterVector host_normalize_cpp(Rcpp::CharacterVector x,
                                          Rcpp::List settings) {
     const punycoder::NormalizeOptions opts = read_settings(settings);
@@ -248,6 +272,7 @@ Rcpp::CharacterVector host_normalize_cpp(Rcpp::CharacterVector x,
     Rcpp::CharacterVector out(n);
 
     for (R_xlen_t i = 0; i < n; ++i) {
+        check_interrupt(i);
         if (Rcpp::CharacterVector::is_na(x[i])) {
             out[i] = NA_STRING;
             continue;
@@ -267,7 +292,7 @@ Rcpp::CharacterVector host_normalize_cpp(Rcpp::CharacterVector x,
 // NormalizeOptions so the column and the pipeline cannot disagree
 // (PUNY-usyzlrmo).
 //
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 int normalization_label_length_limit_cpp(Rcpp::List settings) {
     return static_cast<int>(read_settings(settings).label_length_limit());
 }
@@ -277,7 +302,7 @@ int normalization_label_length_limit_cpp(Rcpp::List settings) {
 // with that pin. Backs the exported unicode_versions(), the profile token, and
 // the actionable "shipped versions are ..." half of an unsupported-version error.
 //
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 Rcpp::List unicode_versions_cpp() {
     Rcpp::CharacterVector shipped(punycoder::UNICODE_VERSION_COUNT);
     for (std::size_t i = 0; i < punycoder::UNICODE_VERSION_COUNT; ++i) {
@@ -295,7 +320,7 @@ Rcpp::List unicode_versions_cpp() {
 // label is rejected before it is encoded rather than after (PUNY-vfmujwzc).
 // A double, not an int, because the count is a std::size_t.
 //
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 double encode_call_count_cpp() {
     return static_cast<double>(punycoder::punycode_encode_call_count());
 }
@@ -305,7 +330,7 @@ double encode_call_count_cpp() {
 // (#31). The codec here returns the name as it is, has no memory for the empty
 // one, and fails on "?" for a reason that is not about the name.
 //
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 Rcpp::CharacterVector transform_limits_cpp(Rcpp::CharacterVector x, bool strict,
                                            int max_bytes) {
     const DomainFn codec = [](const std::string& domain,
@@ -327,7 +352,7 @@ Rcpp::CharacterVector transform_limits_cpp(Rcpp::CharacterVector x, bool strict,
 // host_normalize() cannot stand in for it: mapping runs first there, and most
 // of that file's strings are not hosts. Ill-formed UTF-8 is an error.
 //
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 Rcpp::CharacterVector nfc_cpp(Rcpp::CharacterVector x) {
     Rcpp::CharacterVector out(x.size());
     for (R_xlen_t i = 0; i < x.size(); ++i) {

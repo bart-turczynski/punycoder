@@ -2,7 +2,7 @@
 
 ## Breaking changes
 
-* `host_normalize()` now uses Unicode 18.0.0 by default, not 17.0.0: a name with one of its new characters gets a value instead of `NA`. `unicode_version = "17.0.0"` keeps the default results of 1.3.0.
+* `host_normalize()` now uses Unicode 18.0.0 by default, not 17.0.0: a name with one of its new characters gets a value instead of `NA`. With `unicode_version = "17.0.0"`, UTF-8 text keeps its 1.3.0 result.
 
 * In names with right-to-left text, `host_normalize()` refuses U+1B3A, U+1B3C and U+1B42 (Balinese) in right-to-left labels, and accepts them last in other labels, also after a symbol or hyphen (RFC 5893 §2).
 
@@ -34,7 +34,7 @@
 
 ## New features
 
-* `host_normalize(verify_dns_length = FALSE, cap_label_length = FALSE)` converts labels up to 16384 octets instead of 1024, for callers that follow the WHATWG URL Standard.
+* `host_normalize(verify_dns_length = FALSE, cap_label_length = FALSE)` converts `xn--` labels up to 16384 octets instead of 1024, for callers that follow the WHATWG URL Standard.
 
 * `puny_encode()` and `puny_decode()` keep the names of `x`, as `host_normalize()` does.
 
@@ -68,7 +68,7 @@
 
 * `host_normalize(verify_dns_length = FALSE)` needs about a quarter of the memory for a long name with many labels.
 
-* `host_normalize()` returns `NA` at once for a label or name that is too long for DNS.
+* `host_normalize()` refuses a label or name that is too long for DNS faster: it no longer encodes it first.
 
 * `normalization_profile_info()` gives a flag that carries a name, as `opts["use_std3"]` does, the same row as a plain one.
 

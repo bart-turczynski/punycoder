@@ -60,29 +60,31 @@
   .assert_flag(use_std3, "use_std3")
   .assert_flag(verify_dns_length, "verify_dns_length")
   .assert_flag(cap_label_length, "cap_label_length")
-  # With VerifyDnsLength on every label is at most 63 octets, so lifting the
-  # 1024-octet cap would change nothing but the profile token (PUNY-usyzlrmo).
-  if (!cap_label_length && verify_dns_length) {
-    stop("cap_label_length = FALSE requires verify_dns_length = FALSE.",
-         call. = FALSE)
-  }
-  list(
+  settings <- list(
     check_hyphens = .subset2(check_hyphens, 1L),
     use_std3 = .subset2(use_std3, 1L),
     verify_dns_length = .subset2(verify_dns_length, 1L),
-    cap_label_length = .subset2(cap_label_length, 1L),
-    unicode_version = .subset2(.resolve_unicode_version(unicode_version), 1L)
+    cap_label_length = .subset2(cap_label_length, 1L)
   )
+  # With VerifyDnsLength on every label is at most 63 octets, so lifting the
+  # 1024-octet cap would change nothing but the profile token (PUNY-usyzlrmo).
+  if (!settings$cap_label_length && settings$verify_dns_length) {
+    stop("cap_label_length = FALSE requires verify_dns_length = FALSE.",
+         call. = FALSE)
+  }
+  settings$unicode_version <-
+    .subset2(.resolve_unicode_version(unicode_version), 1L)
+  settings
 }
 
 #' The `profile` token of a normalization
 #'
 #' The default profile gives the bare token. Every setting that is relaxed and
 #' every other Unicode version than the pinned one adds a tag, in a fixed order,
-#' so two profiles never share a token. The token is a coarse cache key only:
-#' the columns of `normalization_profile_info()` hold the exact identity
-#' (PUNY-nblrvplp). `check_bidi`, `check_joiners` and `transitional` are fixed,
-#' so they never enter it.
+#' so two profiles never share a token. The columns of
+#' `normalization_profile_info()` spell the same identity out (PUNY-nblrvplp).
+#' `check_bidi`, `check_joiners` and `transitional` are fixed, so they never
+#' enter it.
 #'
 #' Choosing another Unicode version doesn't change the revision, `-vN`. Moving
 #' the pin does, because the bare token means "whatever the pin is" (ADR-017):
@@ -269,6 +271,17 @@
   identical(probe, "1")
 }
 
+#' Validate `strict`, whose default is an option the user may have set (#44)
+#' @param strict Value to check
+#' @keywords internal
+#' @noRd
+.assert_strict <- function(strict) {
+  if (!is.logical(strict) || length(strict) != 1L || is.na(strict)) {
+    stop("strict must be TRUE or FALSE. Its default is the option ",
+         "`punycoder.strict`.", call. = FALSE)
+  }
+}
+
 #' Warn if input contains NA values
 #' @param x Value to check
 #' @keywords internal
@@ -288,7 +301,7 @@
 #' @noRd
 .call_with_validation <- function(x, strict, cpp_fn, x_arg = "x") {
   .assert_character(x, x_arg)
-  .assert_flag(strict, "strict")
+  .assert_strict(strict)
   .warn_if_na(x)
   cpp_fn(.as_utf8(x), strict)
 }

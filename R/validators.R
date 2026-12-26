@@ -113,7 +113,7 @@ is_idn <- function(x) {
 #' @export
 validate_domain <- function(x, strict = getOption("punycoder.strict", TRUE)) {
   .assert_character(x)
-  .assert_flag(strict, "strict")
+  .assert_strict(strict)
 
   text <- .as_utf8(x)
   result <- validate_domain_cpp(text, strict)

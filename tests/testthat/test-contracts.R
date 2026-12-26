@@ -88,6 +88,78 @@ test_that("non-strict decode of a non-ACE Unicode label passes through", {
   expect_true(is.na(puny_decode(raw_utf8(0xFF), strict = FALSE)))
 })
 
+test_that("the codecs keep names", {
+  # As host_normalize() does (#44).
+  x <- c(home = "b\u00fccher.test", shop = "a.test", bad = "a b")
+  expect_identical(
+    puny_encode(x[1:2]), c(home = "xn--bcher-kva.test", shop = "a.test")
+  )
+  expect_identical(puny_decode(puny_encode(x[1:2])), x[1:2])
+  expect_named(puny_encode(x, strict = FALSE), names(x))
+  expect_null(names(puny_encode(unname(x[1:2]))))
+})
+
+test_that("a strict error says which element failed", {
+  x <- c("a.test", NA, "a..b", "-b")
+  for (f in c(puny_encode, puny_decode)) {
+    message <- tryCatch(suppressWarnings(f(x)), error = conditionMessage)
+    expect_match(message, "contains empty label (element 3)", fixed = TRUE)
+    # Nothing to tell apart: the text is that of 1.3.0.
+    message <- tryCatch(f("a..b"), error = conditionMessage)
+    expect_match(message, "contains empty label$")
+  }
+})
+
+test_that("a wrong `strict` names the option it may come from", {
+  old <- options(punycoder.strict = "no")
+  on.exit(options(old))
+  for (f in c(puny_encode, puny_decode, validate_domain)) {
+    expect_error(f("a.test"), "^strict must be TRUE or FALSE.*punycoder.strict")
+    expect_error(f("a.test", strict = NA), "^strict must be TRUE or FALSE")
+  }
+})
+
+test_that("no call writes .Random.seed", {
+  # Rcpp's default for an exported function does (#45).
+  seed <- globalenv()$.Random.seed
+  on.exit(if (!is.null(seed)) assign(".Random.seed", seed, globalenv()))
+  if (!is.null(seed)) rm(".Random.seed", envir = globalenv())
+  x <- "caf\u00e9.test"
+  puny_decode(puny_encode(x))
+  validate_domain(x)
+  host_normalize(x)
+  normalization_profile_info()
+  unicode_versions()
+  is_idn(x)
+  is_punycode(x)
+  expect_false(exists(".Random.seed", globalenv(), inherits = FALSE))
+})
+
+test_that("a long call stops at a time limit, with an error", {
+  # Rcpp's own check for Ctrl-C would make an interrupt of it, which
+  # tryCatch(error = ) doesn't catch (#45). The input takes seconds without it,
+  # and goes to C++ at once, so that no R code can meet the limit first.
+  skip_on_cran()
+  x <- rep(paste0(strrep("caf\u00e9.", 40), "test"), 1e5)
+  settings <- punycoder:::.normalize_settings(TRUE, TRUE, TRUE, TRUE, NULL)
+  loops <- list(
+    function() punycoder:::puny_encode_cpp(x, TRUE),
+    function() punycoder:::validate_domain_cpp(x, TRUE),
+    function() punycoder:::host_normalize_cpp(x, settings)
+  )
+  stopped <- function(loop) {
+    on.exit(setTimeLimit())
+    tryCatch({
+      setTimeLimit(elapsed = 0.2, transient = TRUE)
+      loop()
+      "ran to its end"
+    }, error = conditionMessage)
+  }
+  for (loop in loops) {
+    expect_match(stopped(loop), "elapsed time limit")
+  }
+})
+
 test_that("strict = FALSE lets through what its help lists (#36)", {
   kept <- c("-x.test", "x-.test", "a b.test", "a\nb.test", "a$b.test",
             "a_b.test")
