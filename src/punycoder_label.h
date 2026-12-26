@@ -105,10 +105,11 @@ bool starts_with_xn_prefix(const std::string& label);
 Decoded read_alabel(const std::string& alabel, const LabelRules& rules);
 
 // Whether `ulabel`, which read_alabel() made of `alabel`, encodes to it again,
-// as it must in a valid A-label (RFC 5891 section 5.4, UTS #46 section 4). The
-// prefix may be in either case; the payload must match byte for byte, which
-// refuses uppercase digits and other spellings. An ASCII label has no A-label,
-// so what decodes to one never passes.
+// as it must in a valid A-label (RFC 5891 section 5.3, UTS #46 section 4).
+// Capitals are no difference: "A-labels MUST be compared as case-insensitive
+// ASCII" (RFC 5891 section 3.1), and IANA's list of top-level domains is in
+// capitals (#33). An ASCII label has no A-label, so what decodes to one never
+// passes.
 bool is_canonical_alabel(const std::string& alabel,
                          const std::vector<uint32_t>& ulabel,
                          const LabelRules& rules);

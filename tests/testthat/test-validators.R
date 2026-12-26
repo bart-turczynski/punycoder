@@ -359,11 +359,19 @@ test_that("validate_domain reports a decode error for malformed A-labels", {
     expect_true(res$error_codes[[1]] %in% decode_error_codes)
   }
 
-  check_rejected("xn--CAF-DMA")                          # non-canonical A-label
+  check_rejected("xn--caf-")                             # non-canonical A-label
+  check_rejected("XN--CAF-")
   check_rejected(paste0("xn--", strrep("z", 40)))        # out-of-range decode
   check_rejected("xn--a*b", strict = FALSE)              # invalid digit
   check_rejected(paste0("xn--", strrep("9", 20)), strict = FALSE) # overflow
   check_rejected(paste0("xn--", strrep("z", 30)), strict = FALSE) # out of range
+})
+
+test_that("an A-label in capitals is as valid as in lowercase", {
+  # RFC 5891 section 3.1: A-labels are compared as case-insensitive ASCII (#33).
+  x <- c("xn--p1ai", "XN--P1AI", "Xn--p1AI", "XN--BCHER-KVA.EXAMPLE")
+  expect_identical(validate_domain(x)$valid, rep(TRUE, 4L))
+  expect_identical(validate_domain(x, strict = FALSE)$valid, rep(TRUE, 4L))
 })
 
 test_that("domain at 253-char boundary", {

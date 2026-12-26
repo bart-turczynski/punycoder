@@ -1,6 +1,17 @@
 #include "punycoder_label.h"
 
+#include <algorithm>
+
 namespace punycoder {
+
+namespace {
+
+// By range, not with <cctype>, which follows the locale.
+char ascii_lower(char c) {
+    return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+}
+
+}  // namespace
 
 Decoded read_alabel(const std::string& alabel, const LabelRules& rules) {
     if (alabel.size() > rules.max_length) {
@@ -20,9 +31,11 @@ bool is_canonical_alabel(const std::string& alabel,
         return false;
     }
     const Encoded again = rules.backend.encode(ulabel);
-    return again.ok && again.value.compare(kAcePrefixLength, std::string::npos,
-                                           alabel, kAcePrefixLength,
-                                           std::string::npos) == 0;
+    return again.ok && again.value.size() == alabel.size() &&
+           std::equal(alabel.begin(), alabel.end(), again.value.begin(),
+                      [](char a, char b) {
+                          return ascii_lower(a) == ascii_lower(b);
+                      });
 }
 
 Encoded write_alabel(const std::vector<uint32_t>& ulabel,

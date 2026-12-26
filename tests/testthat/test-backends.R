@@ -57,6 +57,7 @@ parity_accept_domains <- c(
 parity_accept_ace <- c(
   "xn--bcher-kva.example.co.uk",
   "xn--mnchen-3ya.de",
+  "XN--BCHER-KVA.EXAMPLE.CO.UK", # capitals (#33)
   "xn--r8jz45g.xn--zckzah",
   "xn--jxalpdlp.com",
   "example.com."
