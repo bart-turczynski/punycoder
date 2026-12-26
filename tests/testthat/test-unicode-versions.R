@@ -22,6 +22,17 @@ test_that("the shipped versions are in order and end with the tables' own", {
   expect_identical(info$tables, info$version[[length(info$version)]])
 })
 
+test_that("the package names whose data it ships, and each version of it", {
+  # The Unicode License v3 lets the tables be shipped with this notice (#37).
+  path <- system.file("COPYRIGHTS", package = "punycoder")
+  notice <- paste(readLines(path, encoding = "UTF-8"), collapse = "\n")
+  parts <- c(unicode_versions(), "Unicode, Inc.", "UNICODE LICENSE V3",
+             "Permission is hereby granted, free of charge")
+  for (part in parts) expect_match(notice, part, fixed = TRUE)
+  expect_match(utils::packageDescription("punycoder")$Copyright,
+               "Unicode, Inc.", fixed = TRUE)
+})
+
 test_that("unicode_versions() reports the shipped set", {
   expect_identical(unicode_versions(),
                    punycoder:::.unicode_version_info()$version)

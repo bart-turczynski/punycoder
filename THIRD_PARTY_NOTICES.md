@@ -29,19 +29,21 @@ Contact: bartek+punycoder@turczynski.pl
     - Homepage: https://www.unicode.org/Public/17.0.0/
   - SHA-256 of every source file, those of the conformance files below included:
     `data-raw/unicode-files.sha256`
-  - License: Unicode License v3 (https://www.unicode.org/license.txt)
-- `inst/testdata/IdnaTestV2-<version>.txt` are the official UTS #46 conformance
-  corpora, one per shipped Unicode version, vendored verbatim from the Unicode
-  Character Database by `data-raw/fetch_idna_fixtures.R`. They are used by
+  - License: Unicode License v3 (`inst/COPYRIGHTS` has the text)
+- `tests/testthat/fixtures/IdnaTestV2-<version>.txt.xz` are the official UTS #46
+  conformance corpora, one per shipped Unicode version, from the Unicode
+  Character Database, compressed but otherwise unchanged by
+  `data-raw/fetch_idna_fixtures.R`. They are used by
   `tests/testthat/test-idna-conformance.R` to verify `host_normalize()` against
-  the standard at each version it can normalize with.
-  - `inst/testdata/IdnaTestV2-16.0.0.txt`, version 16.0.0 (dated 2024-07-03)
+  the standard at each version it can normalize with, and are not installed with
+  the package.
+  - `IdnaTestV2-16.0.0.txt.xz`, version 16.0.0 (dated 2024-07-03)
     - Homepage: https://www.unicode.org/Public/idna/16.0.0/IdnaTestV2.txt
-  - `inst/testdata/IdnaTestV2-17.0.0.txt`, version 17.0.0 (dated 2025-05-01)
+  - `IdnaTestV2-17.0.0.txt.xz`, version 17.0.0 (dated 2025-05-01)
     - Homepage: https://www.unicode.org/Public/17.0.0/idna/IdnaTestV2.txt
-  - `inst/testdata/IdnaTestV2-18.0.0.txt`, version 18.0.0 (dated 2026-02-04)
+  - `IdnaTestV2-18.0.0.txt.xz`, version 18.0.0 (dated 2026-02-04)
     - Homepage: https://www.unicode.org/Public/18.0.0/idna/IdnaTestV2.txt
-  - License: Unicode License v3 (https://www.unicode.org/license.txt)
+  - License: Unicode License v3 (`inst/COPYRIGHTS` has the text)
 - `tests/testthat/fixtures/NormalizationTest-<version>.txt.xz` are the official
   UAX #15 conformance files, one per shipped Unicode version, from the Unicode
   Character Database. `data-raw/fetch_idna_fixtures.R` removes the comment at
@@ -54,7 +56,7 @@ Contact: bartek+punycoder@turczynski.pl
     - Homepage: https://www.unicode.org/Public/17.0.0/ucd/NormalizationTest.txt
   - `NormalizationTest-18.0.0.txt.xz`, version 18.0.0 (dated 2026-06-24)
     - Homepage: https://www.unicode.org/Public/18.0.0/ucd/NormalizationTest.txt
-  - License: Unicode License v3 (https://www.unicode.org/license.txt)
+  - License: Unicode License v3 (`inst/COPYRIGHTS` has the text)
 
 ## Inspiration and compatibility notes
 

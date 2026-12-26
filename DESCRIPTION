@@ -22,6 +22,8 @@ Imports: Rcpp (>= 1.0.0)
 LinkingTo: Rcpp
 SystemRequirements: GNU libidn2 (optional, for native punycode backend)
 License: MIT + file LICENSE
+Copyright: The files made from the Unicode Character Database are
+    copyright of Unicode, Inc.: see inst/COPYRIGHTS.
 URL: https://bart-turczynski.gitlab.io/punycoder/,
     https://gitlab.com/bart-turczynski/punycoder,
     https://bart-turczynski.r-universe.dev/punycoder,
