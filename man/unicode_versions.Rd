@@ -2,7 +2,7 @@
 % Please edit documentation in R/normalize.R
 \name{unicode_versions}
 \alias{unicode_versions}
-\title{Unicode table sets available in this build}
+\title{Unicode versions available in this build}
 \usage{
 unicode_versions()
 }
@@ -13,7 +13,7 @@ A character vector of Unicode version strings, e.g. \code{"16.0.0"}.
 punycoder vendors its Unicode data (combining classes, decompositions, UTS
 #46 mapping and status, \code{Bidi_Class}, \code{Joining_Type}) as generated tables
 compiled into the package, and a build can carry more than one version at
-once. This reports the versions it carries, in registration order.
+once. This reports the versions it carries, oldest first.
 }
 \details{
 Which one \code{\link[=host_normalize]{host_normalize()}} uses by default is the \emph{pinned} version, and it

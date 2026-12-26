@@ -21,16 +21,12 @@ compare_backends_cpp <- function(input, mode, strict = TRUE) {
     .Call(`_punycoder_compare_backends_cpp`, input, mode, strict)
 }
 
-host_normalize_cpp <- function(x, unicode_version, check_hyphens = TRUE, use_std3 = TRUE, verify_dns_length = TRUE, cap_label_length = TRUE) {
-    .Call(`_punycoder_host_normalize_cpp`, x, unicode_version, check_hyphens, use_std3, verify_dns_length, cap_label_length)
+host_normalize_cpp <- function(x, settings) {
+    .Call(`_punycoder_host_normalize_cpp`, x, settings)
 }
 
-normalization_unicode_version_cpp <- function() {
-    .Call(`_punycoder_normalization_unicode_version_cpp`)
-}
-
-normalization_label_length_limit_cpp <- function(cap_label_length = TRUE) {
-    .Call(`_punycoder_normalization_label_length_limit_cpp`, cap_label_length)
+normalization_label_length_limit_cpp <- function(settings) {
+    .Call(`_punycoder_normalization_label_length_limit_cpp`, settings)
 }
 
 unicode_versions_cpp <- function() {
@@ -41,7 +37,11 @@ encode_call_count_cpp <- function() {
     .Call(`_punycoder_encode_call_count_cpp`)
 }
 
-nfc_cpp <- function(x, unicode_version) {
-    .Call(`_punycoder_nfc_cpp`, x, unicode_version)
+transform_limits_cpp <- function(x, strict, max_bytes) {
+    .Call(`_punycoder_transform_limits_cpp`, x, strict, max_bytes)
+}
+
+nfc_cpp <- function(x) {
+    .Call(`_punycoder_nfc_cpp`, x)
 }
 

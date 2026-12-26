@@ -1,29 +1,25 @@
-# Two generated Unicode table sets are compiled into one shared object and
-# selected at compile time; host_normalize_one() dispatches on the version once
-# per host and everything past that branch is bound to one table set
-# (PUNY-kfpxsquq, ADR-015).
-#
-# Selection is public as of PUNY-wjlfpppq: host_normalize(unicode_version=) and
-# unicode_versions(). One internal hook remains, .unicode_version_info(), which
-# additionally exposes what each table unit reports about ITSELF -- the public
-# function deliberately does not, since only a wiring test needs it.
+# One set of generated Unicode tables ships, that of the newest version. An
+# older version is that set and a list of differences: the characters that came
+# later, and the characters whose Bidi_Class was another one (ADR-021). The
+# generator checks each list against the version's own data, for every code
+# point and every property; the conformance corpora of each version are the
+# second check, in test-idna-conformance.R and test-nfc.R.
 #
 # This file is ASCII-clean: every non-ASCII input comes from the fixture or from
 # an explicit intToUtf8() of a named code point.
 
-test_that("every shipped table set reports its own registry version", {
+test_that("the shipped versions are in order and end with the tables' own", {
   info <- punycoder:::.unicode_version_info()
 
-  expect_gt(length(info$version), 1L) # two versions coexisting is the point
+  expect_gt(length(info$version), 1L)
+  expect_identical(info$version,
+                   info$version[order(numeric_version(info$version))])
   expect_false(anyDuplicated(info$version) > 0L)
   expect_true(info$default %in% info$version)
 
-  # The facade forwards to its own table unit. Pair a version with the wrong
-  # facade in PUNYCODER_UNICODE_VERSIONS and these disagree. This also fails
-  # (by stack overflow, immediately) if the generator ever emits an unqualified
-  # forwarder body, since inside the struct the member name hides the
-  # namespace-scope one and the body becomes infinite recursion.
-  expect_identical(info$reported, info$version)
+  # src/unicode_versions.cpp and src/unicode_tables.cpp are written by one run
+  # of the generator. Commit only one of them, and this fails.
+  expect_identical(info$tables, info$version[[length(info$version)]])
 })
 
 test_that("unicode_versions() reports the shipped set", {
@@ -32,7 +28,7 @@ test_that("unicode_versions() reports the shipped set", {
   expect_type(unicode_versions(), "character")
 })
 
-test_that("the default table set is the one the profile reports", {
+test_that("the default version is the one the profile reports", {
   info <- punycoder:::.unicode_version_info()
   expect_identical(normalization_profile_info()$unicode_version, info$default)
   # NULL is the only implicit answer, and it means the pin -- not "whatever is
@@ -90,26 +86,26 @@ test_that("an unshipped Unicode version is an actionable error, not NA", {
   )
 })
 
-test_that("the profile token distinguishes a non-default table set", {
+test_that("the profile token distinguishes a non-default version", {
   info <- punycoder:::.unicode_version_info()
   other <- setdiff(info$version, info$default)
-  skip_if(length(other) == 0L, "build ships only one table set")
+  skip_if(length(other) == 0L, "build ships only one version")
 
   # The pinned default leaves the token bare, at the current profile revision.
-  # Compiling in a further table set must never move it; only moving the pin
+  # Shipping a further version must never move it; only moving the pin
   # itself does, and then by incrementing -vN (ADR-017).
   expect_identical(normalization_profile_info()$profile,
-                   "uts46-nontransitional-std3-v6")
+                   "uts46-nontransitional-std3-v7")
   expect_identical(
     normalization_profile_info(unicode_version = info$default)$profile,
-    "uts46-nontransitional-std3-v6"
+    "uts46-nontransitional-std3-v7"
   )
 
   # Anything else appends a tag, on the same rule as a relaxed flag, so two
   # genuinely different normalizations can never mint identical() tokens.
   alt <- normalization_profile_info(unicode_version = other[[1L]])
   expect_identical(alt$profile,
-                   paste0("uts46-nontransitional-std3-v6+unicode-",
+                   paste0("uts46-nontransitional-std3-v7+unicode-",
                           other[[1L]]))
   expect_identical(alt$unicode_version, other[[1L]])
   expect_false(identical(alt$profile, normalization_profile_info()$profile))
@@ -118,12 +114,103 @@ test_that("the profile token distinguishes a non-default table set", {
   expect_identical(
     normalization_profile_info(use_std3 = FALSE,
                                unicode_version = other[[1L]])$profile,
-    paste0("uts46-nontransitional-std3-v6+no-std3+unicode-", other[[1L]])
+    paste0("uts46-nontransitional-std3-v7+no-std3+unicode-", other[[1L]])
   )
 })
 
-test_that("each shipped table set is idempotent over the conformance corpus", {
-  # Each engine runs over the corpus Unicode published WITH it, so a version's
+test_that("the pinned version and the profile revision move together", {
+  # Which Unicode version each profile revision stood for. The bare token means
+  # "whatever the pin is", so a pin that moves without a new revision would make
+  # one token name two normalizations (ADR-017). Released rows never change: add
+  # one.
+  history <- c(v1 = "16.0.0", v2 = "17.0.0", v3 = "17.0.0", v4 = "17.0.0",
+               v5 = "17.0.0", v6 = "17.0.0", v7 = "18.0.0")
+  info <- punycoder:::.unicode_version_info()
+  expect_identical(info$revision, length(history))
+  expect_identical(info$default, history[[info$revision]])
+  expect_identical(
+    normalization_profile_info()$profile,
+    paste0("uts46-nontransitional-std3-", names(history)[[info$revision]])
+  )
+})
+
+test_that("one set of settings drives the result and its profile (#23)", {
+  # Each host is one that its own setting refuses, so a setting that reaches
+  # only one of the two functions, or reaches it as another, shows up here.
+  hosts <- c(
+    check_hyphens = "-a.com",
+    use_std3 = "a_b.com",
+    verify_dns_length = "a..b",
+    # An A-label longer than 1024 octets.
+    cap_label_length = strrep(intToUtf8(0xFC), 1100L)
+  )
+  flags <- expand.grid(rep(list(c(TRUE, FALSE)), length(hosts)))
+  names(flags) <- names(hosts)
+  # The one combination that is refused.
+  flags <- flags[flags$cap_label_length | !flags$verify_dns_length, ]
+  expect_identical(nrow(flags), 12L)
+
+  # A character that is new in each shipped version tells the versions apart.
+  first_in <- c("16.0.0" = 0x1C8A, "17.0.0" = 0x20C1, "18.0.0" = 0x20C2)
+  expect_named(first_in, unicode_versions(), ignore.order = TRUE)
+  newer <- vapply(first_in, intToUtf8, "")
+
+  tokens <- character()
+  for (version in unicode_versions()) {
+    for (i in seq_len(nrow(flags))) {
+      settings <- c(as.list(flags[i, ]), unicode_version = version)
+      label <- paste(names(settings), settings, collapse = ", ")
+      out <- do.call(host_normalize, c(list(hosts), settings))
+      info <- do.call(normalization_profile_info, settings)
+
+      # No other setting refuses a host, apart from the length check: it refuses
+      # the long label too, and the cap is always on beside it.
+      expect_identical(is.na(out), unlist(settings[names(hosts)]), info = label)
+      expect_identical(
+        is.na(do.call(host_normalize, c(list(newer), settings))),
+        numeric_version(names(newer)) > version,
+        ignore_attr = TRUE, info = label
+      )
+      shown <- intersect(names(settings), names(info))
+      expect_identical(as.list(info[shown]), settings[shown], info = label)
+      expect_identical(info$label_length_cap,
+                       if (settings$cap_label_length) 1024L else 16384L,
+                       info = label)
+      tokens <- c(tokens, info$profile)
+    }
+  }
+  expect_length(tokens, 12L * length(unicode_versions()))
+  expect_identical(anyDuplicated(tokens), 0L)
+})
+
+test_that("C++ refuses settings that R would refuse (#23)", {
+  settings <- punycoder:::.normalize_settings(TRUE, TRUE, TRUE, TRUE, NULL)
+  both <- utils::modifyList(settings, list(cap_label_length = FALSE))
+  expect_error(punycoder:::host_normalize_cpp("a.com", both),
+               "requires verify_dns_length = FALSE")
+  unshipped <- utils::modifyList(settings, list(unicode_version = "15.0.0"))
+  expect_error(punycoder:::host_normalize_cpp("a.com", unshipped),
+               "Unsupported Unicode version")
+})
+
+test_that("a setting that is missing is an error, not a default (#23)", {
+  settings <- punycoder:::.normalize_settings(TRUE, TRUE, FALSE, TRUE, NULL)
+  expect_error(punycoder:::.normalize_settings(TRUE, TRUE, FALSE, TRUE),
+               "unicode_version")
+  for (name in names(settings)) {
+    expect_error(
+      punycoder:::host_normalize_cpp("a.com", settings[names(settings) != name])
+    )
+    expect_error(
+      punycoder:::.normalization_profile_token(
+        settings[names(settings) != name]
+      )
+    )
+  }
+})
+
+test_that("each shipped version is idempotent over the conformance corpus", {
+  # Each version runs over the corpus Unicode published WITH it, so a version's
   # own newly assigned code points are actually exercised.
   for (v in unicode_versions()) {
     corpus <- idna_v2_corpus(v)
@@ -137,40 +224,95 @@ test_that("each shipped table set is idempotent over the conformance corpus", {
   }
 })
 
-# The invariant the whole multi-version epic rests on: a Unicode bump is
-# provably accept-only for this pipeline (every code point that changed between
-# the shipped versions moved OUT of `disallowed`, never into it), so a newer
-# table set may newly accept a host but must never reject one an older set
-# accepted, nor return a different value for it. That is strictly stronger and
-# more durable than any fixed delta count, and it mirrors the "relaxation is
-# monotone" rule of the flags (dev/normalization-contract.md section 8).
-test_that("a newer table set only ever accepts more, never differently", {
-  # Ordered numerically, not with sort(): a lexical sort of version strings
-  # breaks the moment a single-digit major is shipped alongside a double-digit
-  # one (sort(c("9.0.0", "10.0.0")) puts 10 first), which would pair the
-  # versions backwards and assert monotonicity in the wrong direction -- a test
-  # that passes while checking the opposite of what it claims.
+# A newer version accepts the characters it added, and gives a host that both
+# versions accept the same value (dev/normalization-contract.md section 8). It
+# refuses nothing that an older one accepts, apart from the names in the next
+# test, which the corpora don't hold.
+test_that("a newer version only ever accepts more, never differently", {
   versions <- unicode_versions()
-  versions <- versions[order(numeric_version(versions))]
-  skip_if(length(versions) < 2L, "build ships only one table set")
+  skip_if(length(versions) < 2L, "build ships only one version")
 
   for (i in seq_len(length(versions) - 1L)) {
     older <- versions[[i]]
     newer <- versions[[i + 1L]]
 
-    # Run over BOTH corpora: the newer one carries the newly assigned code
-    # points, the older one guards the inputs that already worked.
+    # Over every corpus: the newer ones carry the newly assigned code points,
+    # the older ones guard the inputs that already worked.
     for (cv in versions) {
       corpus <- idna_v2_corpus(cv)
       a <- host_normalize(corpus, unicode_version = older)
       b <- host_normalize(corpus, unicode_version = newer)
       label <- paste(older, "->", newer, "over the", cv, "corpus")
 
-      # Nothing the older set accepts may become NA under the newer one ...
+      # Nothing the older version accepts may become NA under the newer one ...
       expect_false(any(!is.na(a) & is.na(b)), info = label)
       # ... and nothing may come back with a different value.
       expect_false(any(!is.na(a) & !is.na(b) & a != b), info = label)
     }
+  }
+})
+
+test_that("three Balinese signs have the Bidi_Class of the version (#24)", {
+  # U+1B3A, U+1B3C and U+1B42 went from NSM to L in 18.0.0. That matters only in
+  # a name with right-to-left text (RFC 5893 section 2).
+  signs <- intToUtf8(c(0x1B3A, 0x1B3C, 0x1B42), multiple = TRUE)
+  alef <- intToUtf8(0x5D0)
+  symbol <- intToUtf8(0x2615)
+  hosts <- c(
+    paste0(alef, signs, alef),               # rule 2: no L beside right-to-left
+    paste0(alef, signs),                     # the same
+    paste0("a", symbol, signs, ".", alef),   # rule 6: a letter must come last
+    paste0("a-", signs, ".", alef),          # the same
+    paste0("a", symbol, signs)               # no right-to-left text
+  )
+  expect_length(hosts, 15L)
+  hosts <- list(text = hosts, encoded = puny_encode(hosts, strict = FALSE))
+  expect_false(anyNA(hosts$encoded))
+
+  for (version in unicode_versions()) {
+    is_l <- numeric_version(version) >= "18.0.0"
+    refused <- rep(c(is_l, is_l, !is_l, !is_l, FALSE), each = 3L)
+    for (form in hosts) {
+      out <- host_normalize(form, unicode_version = version)
+      expect_identical(is.na(out), refused, info = version)
+      expect_identical(out[!refused], hosts$encoded[!refused], info = version)
+    }
+  }
+})
+
+test_that("each version accepts exactly its own code points", {
+  # Every code point of the planes in use, as text and in an xn-- label: how
+  # many a version accepts, and their sum. First between "a" and "b", then
+  # between two alefs, because the Bidi rule refuses a right-to-left character
+  # beside a letter such as "a" in every version. The numbers come from commit
+  # bae0203, which had a full set of tables for each version, with one for
+  # 18.0.0 made by its own generator. A range that is off by one at either end
+  # changes them.
+  accepted_by <- list(
+    "16.0.0" = c(151097, 15883383091, 146024, 15540557143,
+                 11428, 740353794, 10094, 646821936),
+    "17.0.0" = c(155870, 16822612822, 150768, 16477268297,
+                 11601, 754227364, 10267, 660695506),
+    "18.0.0" = c(168853, 19880463978, 163663, 19525662920,
+                 11734, 766608420, 10400, 673076562)
+  )
+  expect_named(accepted_by, unicode_versions())
+
+  points <- as.numeric(c(0x80:0xD7FF, 0xE000:0x3FFFF))
+  chars <- intToUtf8(points, multiple = TRUE)
+  alef <- intToUtf8(0x5D0)
+  hosts <- list(paste0("a", chars, "b"), paste0(alef, chars, alef))
+  hosts <- unlist(
+    lapply(hosts, function(x) list(x, puny_encode(x, strict = FALSE))),
+    recursive = FALSE
+  )
+  accepted <- function(x, version) {
+    ok <- !is.na(host_normalize(x, unicode_version = version))
+    c(sum(ok), sum(points[ok]))
+  }
+  for (version in unicode_versions()) {
+    expect_identical(unlist(lapply(hosts, accepted, version)),
+                     accepted_by[[version]], info = version)
   }
 })
 
@@ -189,7 +331,7 @@ test_that("16.0.0 and 17.0.0 differ only on code points 17.0.0 assigns", {
   # (U+323B0..U+3347F), added in Unicode 17.0.0. Under 16.0.0 they are
   # unassigned, so UTS #46 maps them to disallowed and the host is NA; under
   # 17.0.0 they are PVALID and the host normalizes. Every difference between
-  # the two table sets on this corpus is of that one kind -- a newly assigned
+  # the two versions on this corpus is of that one kind -- a newly assigned
   # code point going NA -> value, never a value changing.
   expect_true(all(is.na(v16[!same])))
   expect_false(anyNA(v17[!same]))

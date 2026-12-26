@@ -35,7 +35,7 @@ section 4.1, criterion 4).}
 
 \item{use_std3}{Logical scalar. When \code{TRUE} (the default) \code{UseSTD3ASCIIRules}
 restricts ASCII to letters, digits, and hyphen. \code{FALSE} admits other ASCII
-(e.g. \code{"_"}) that the selected Unicode table set marks
+(e.g. \code{"_"}) that the selected Unicode version marks
 STD3-disallowed-but-valid.}
 
 \item{verify_dns_length}{Logical scalar. When \code{TRUE} (the default) each
@@ -50,7 +50,7 @@ result normalizes to itself under the same arguments. The
 empty string and \code{"."} then convert to themselves, matching the
 IdnaTestV2 rows for them, whose only errors are the \code{VerifyDnsLength} ones.}
 
-\item{unicode_version}{Character scalar naming a Unicode table set this build
+\item{unicode_version}{Character scalar naming a Unicode version this build
 ships, or \code{NULL} (the default) for the pinned one. See
 \code{\link[=unicode_versions]{unicode_versions()}}. An unshipped version is an error.}
 
@@ -79,7 +79,7 @@ Unlike \code{\link[=puny_encode]{puny_encode()}}, invalid input is reported by r
 See \code{\link[=normalization_profile_info]{normalization_profile_info()}} for the machine-readable identity of the
 profile a given call applies.
 
-A build ships one or more Unicode table sets and pins one of them as the
+A build ships one or more Unicode versions and pins one of them as the
 default; \code{unicode_version} selects among them and \code{\link[=unicode_versions]{unicode_versions()}} lists
 what is available. Naming a version the build does not ship is an error, not
 a fall back to the default — a silent fallback would let a caller record a
@@ -99,7 +99,7 @@ Bidi rule via \code{CheckBidi}, and STD 3 (RFC 952 + RFC 1123) host-name rules v
 \code{UseSTD3ASCIIRules}. IDNA2003 / Nameprep (RFC 3490/3491/3454) is not used.
 
 The default applies the full strict UTS #46 profile
-(\code{uts46-nontransitional-std3-v6}). The \code{check_hyphens}, \code{use_std3}, and
+(\code{uts46-nontransitional-std3-v7}). The \code{check_hyphens}, \code{use_std3}, and
 \code{verify_dns_length} arguments are UTS #46 processing flags that can each be
 relaxed independently; pass the \emph{same} values to
 \code{\link[=normalization_profile_info]{normalization_profile_info()}} to obtain the identity of the resulting
@@ -131,6 +131,6 @@ nchar(host_normalize(long, verify_dns_length = FALSE,
 }
 \seealso{
 \code{\link[=normalization_profile_info]{normalization_profile_info()}} for the profile identity,
-\code{\link[=unicode_versions]{unicode_versions()}} for the table sets available,
+\code{\link[=unicode_versions]{unicode_versions()}} for the versions available,
 \code{\link[=puny_encode]{puny_encode()}} for the lower-level RFC 3492 transform.
 }

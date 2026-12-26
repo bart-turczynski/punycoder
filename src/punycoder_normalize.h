@@ -1,6 +1,6 @@
 // Canonical-host normalization (UTS-46, non-transitional, STD3).
-// Implements dev/normalization-contract.md section 4 over a vendored Unicode
-// table set: UTS-46 mapping, NFC, label validation, A-label canonical check,
+// Implements dev/normalization-contract.md section 4 over the vendored Unicode
+// tables: UTS-46 mapping, NFC, label validation, A-label canonical check,
 // Punycode encode, and DNS length verification. CheckBidi and CheckJoiners
 // (contract section 3) are implemented in full and always on.
 #ifndef PUNYCODER_NORMALIZE_H
@@ -22,7 +22,7 @@ struct HostNormalizeResult {
 };
 
 // What determines the output of host_normalize_one(): three UTS #46 processing
-// flags, plus the table set they are applied over.
+// flags, plus the Unicode version whose data they are applied over.
 //
 // The flags each default to the strict profile (true); flipping one off relaxes
 // exactly the corresponding UTS #46 check and nothing else. CheckBidi and
@@ -31,11 +31,10 @@ struct HostNormalizeResult {
 // a browser mode: full WHATWG host policy lives upstack in rurl.
 //
 // `unicode_version` is a different kind of member from the three flags -- it
-// does not relax a check, it selects the DATA every check reads. It lives here
-// because UTS #46 treats the Unicode version as a parameter of conformance, so
-// it is part of the profile identity that normalization_profile_info() reports,
-// exactly as the flags are. It is dispatched on once, at host_normalize_one()
-// entry; nothing downstream of that is aware of it.
+// does not relax a check, it says which Unicode data the checks answer by. It
+// lives here because UTS #46 treats the Unicode version as a parameter of
+// conformance, so it is part of the profile identity that
+// normalization_profile_info() reports, exactly as the flags are.
 struct NormalizeOptions {
     bool check_hyphens = true;      // V2/V3: "--" in 3rd/4th, leading/trailing;
                                     // off, V4: no decoded label begins "xn--"
@@ -47,7 +46,8 @@ struct NormalizeOptions {
     // off, which already bounds every label at 63 octets; the R layer refuses
     // the other combination.
     bool cap_label_length = true;
-    UnicodeVersion unicode_version = kDefaultUnicodeVersion;
+    const UnicodeVersion* unicode_version =
+        find_unicode_version(kDefaultUnicodeVersion);
 
     // The longest A-label decoded or emitted where verify_dns_length, which caps
     // it at 63 octets, is off.
@@ -62,15 +62,9 @@ struct NormalizeOptions {
 // PunycoderError, so embedders must compile this code with C++ exception
 // handling enabled. The input is a well-formed
 // (possibly empty) UTF-8 std::string. With the default `opts` (all flags true)
-// this is the strict uts46-nontransitional-std3-v6 profile.
+// this is the default profile (dev/normalization-contract.md section 3).
 HostNormalizeResult host_normalize_one(const std::string& input,
                                        const NormalizeOptions& opts);
-
-// The version string the table set for `v` reports about itself. Equal to
-// unicode_version_string(v) for every shipped version; a mismatch means an
-// X(...) row names the wrong facade. Exists so that check can be made from a
-// translation unit that has no table headers.
-const char* table_reported_version(UnicodeVersion v) noexcept;
 
 }  // namespace punycoder
 

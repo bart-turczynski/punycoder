@@ -10,6 +10,10 @@
 
 * The profile token is now `uts46-nontransitional-std3-v6` because `host_normalize(check_hyphens = FALSE)` now returns `NA` for a label whose decoded form begins with `xn--`, per UTS #46 §4.1 criterion 4 (#16).
 
+* `host_normalize()` uses Unicode 18.0.0 by default (was 17.0.0) and accepts its new characters. The profile token is now `uts46-nontransitional-std3-v7`; `unicode_version` still takes `"17.0.0"` and `"16.0.0"` (#24).
+
+* In names with right-to-left text, Unicode 18.0.0 refuses the Balinese signs U+1B3A, U+1B3C and U+1B42 in right-to-left labels, but lets them end others after a symbol or hyphen (RFC 5893 §2).
+
 * `validate_domain()` reports URL-shaped input as `looks_like_url`: with `strict = FALSE` it was valid, with `strict = TRUE` it had another code, mostly `ascii_domain_characters` (#19).
 
 * punycoder now requires R >= 4.1.0, up from 3.5.0 (`SEOR-wxelnnmt`).
@@ -22,11 +26,13 @@
 
 * `normalization_profile_info()` gains a `label_length_cap` column, the longest A-label read or written where no DNS limit applies (`PUNY-usyzlrmo`).
 
+* A new Unicode version no longer retires the oldest one that punycoder ships: 16.0.0 stays selectable and is not deprecated. The compiled library is smaller all the same (#22).
+
 ## Bug fixes
 
 * `validate_domain(strict = TRUE)` counts the DNS limits, 63 octets per label and 253 per name, on the full `xn--` form, prefix included (RFC 1035 §2.3.4, #15).
 
-* `puny_encode()` and `puny_decode()` recognize URL-shaped input alike in every locale; on macOS, whether `ú.com:80` was refused depended on it (#19).
+* `puny_encode()`, `puny_decode()` and `validate_domain()` refuse any name with a `:` as a URL; under `strict = FALSE`, 1.3.0 accepted `1.2.3.4:80` and `bücher.example:80` (#32).
 
 * With libidn2 and `strict = FALSE`, `puny_encode()`, `puny_decode()` and `validate_domain()` refuse an `xn--` label for a surrogate; 1.3.0 decoded it to ill-formed UTF-8 (RFC 3629 §3, #27).
 
@@ -35,6 +41,8 @@
 * With libidn2 and `strict = FALSE`, `puny_encode()`, `puny_decode()` and `validate_domain()` refuse `_` among the Punycode digits; 1.3.0 read it as `a` (RFC 3492 §5, #28).
 
 * Under `strict = FALSE`, `puny_encode()`, `puny_decode()` and `validate_domain()` refuse a label whose only hyphen is straight after the prefix; 1.3.0 read `xn---a` as `xn--a` (RFC 3492 §6.2, #29).
+
+* Running out of memory is now an error, not `NA` under `strict = FALSE` or an invalid name in `validate_domain()`; a result over 2 GB has its own error (#31).
 
 * `validate_domain()` and `puny_decode()` report `punycode_overflow` for a malformed `xn--` label whose Punycode value passes 2^31 - 1, as `punycode.js` does, instead of a truncation or range error (`PUNY-usyzlrmo`).
 

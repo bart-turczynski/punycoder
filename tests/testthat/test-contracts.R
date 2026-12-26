@@ -28,8 +28,7 @@ test_that("puny_* reject URL-shaped input across every guard branch", {
     "a?b",             # query delimiter
     "a#b",             # fragment delimiter
     "a@b",             # userinfo delimiter
-    "tel:123",         # scheme-like prefix
-    "h323:a"           # a scheme with digits in it
+    "tel:123"          # colon
   )
   for (u in url_shaped) {
     expect_error(puny_encode(u, strict = TRUE), "looks like a URL")
@@ -41,13 +40,44 @@ test_that("puny_* reject URL-shaped input across every guard branch", {
   expect_identical(puny_encode("münchen", strict = TRUE), "xn--mnchen-3ya")
 })
 
-test_that("the URL check takes only ASCII letters for a scheme", {
-  # A macOS UTF-8 locale calls the bytes of these letters alphabetic, so the
-  # answer used to depend on the locale there (#19).
-  x <- c("ú.com:80", "ек.com:80", "κ.gr:80")
-  expect_identical(puny_decode(x, strict = FALSE), x)
-  expect_false(anyNA(puny_encode(x, strict = FALSE)))
-  expect_error(puny_encode(x[[1]], strict = TRUE), "letters, numbers")
+test_that("strict = FALSE gives NA only for what is wrong with a name (#31)", {
+  # The hook's codec returns a name as it is, has no memory for "", and fails
+  # on "?" for a reason of its own. Four bytes stand for the 2^31 - 1 that R can
+  # hold.
+  limits <- function(x, strict) {
+    punycoder:::transform_limits_cpp(x, strict, max_bytes = 4L)
+  }
+  for (strict in c(TRUE, FALSE)) {
+    expect_identical(limits(c("a", "abcd", NA), strict), c("a", "abcd", NA))
+    expect_error(limits(c("a", ""), strict), "bad_alloc")
+    expect_error(limits(c("a", "?"), strict), "not about the name")
+    expect_error(limits(c("a", "abcde"), strict), "longer than R can hold")
+  }
+})
+
+test_that("a colon looks like a URL wherever it stands (#32)", {
+  # Only a name that could be a URL scheme used to count: "example.com:80" was
+  # refused, and these were not.
+  x <- c(
+    "bücher.example:80", "κ.gr:80", "1.2.3.4:80", "3com.com:443", "a_b.com:80",
+    "example.com.:80", "bücher:80.example", "bücher:a.example",
+    "bücher.example:", ":80",
+    "2001:db8::1", "[::1]:80"
+  )
+  for (name in x) {
+    expect_error(puny_encode(name, strict = TRUE), "looks like a URL")
+    expect_error(puny_decode(name, strict = TRUE), "looks like a URL")
+  }
+  expect_true(all(is.na(puny_encode(x, strict = FALSE))))
+  expect_true(all(is.na(puny_decode(x, strict = FALSE))))
+  for (strict in c(TRUE, FALSE)) {
+    expect_identical(
+      unlist(validate_domain(x, strict = strict)$error_codes),
+      rep("looks_like_url", length(x)), info = strict
+    )
+  }
+  # A fullwidth colon is no colon to the codec, which maps nothing.
+  expect_false(is.na(puny_encode("a\uff1a80", strict = FALSE)))
 })
 
 test_that("non-strict decode of a non-ACE Unicode label passes through", {

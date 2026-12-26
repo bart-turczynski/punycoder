@@ -1,7 +1,9 @@
 #include <Rcpp.h>
 
 #include <cstdint>
-#include <exception>
+#include <limits>
+#include <new>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -10,6 +12,7 @@
 #include "punycoder_nfc.h"
 #include "punycoder_normalize.h"
 #include "punycoder_unicode_version.h"
+#include "unicode_tables.h"
 
 namespace {
 
@@ -17,11 +20,29 @@ namespace {
 using DomainFn = std::string (*)(
     const std::string& domain, const punycoder::LabelBackend& backend, bool strict);
 
+// The longest string R holds, in bytes.
+constexpr std::size_t kMaxRString = std::numeric_limits<int>::max();
+
+// A result as an R string. Rcpp::String hands R the length as an int: that of a
+// longer one would turn negative, or wrap and cut the string short (#31).
+Rcpp::String r_string(
+    const std::string& value, std::size_t max_bytes = kMaxRString
+) {
+    if (value.size() > max_bytes) {
+        Rcpp::stop("a result is longer than R can hold in one string");
+    }
+    return Rcpp::String(value, CE_UTF8);
+}
+
+// Only a PunycoderError says something about the name. Any other exception, for
+// example for a lack of memory, leaves here and is an R error in both modes
+// (#31).
 Rcpp::CharacterVector transform_strings(
     const Rcpp::CharacterVector& input,
     bool strict,
     const char* error_prefix,
-    DomainFn fn
+    DomainFn fn,
+    std::size_t max_bytes = kMaxRString
 ) {
     const punycoder::LabelBackend backend = punycoder::select_label_backend();
     Rcpp::CharacterVector output(input.size());
@@ -35,8 +56,8 @@ Rcpp::CharacterVector transform_strings(
 
             const std::string value =
                 fn(Rcpp::as<std::string>(input[i]), backend, strict);
-            output[i] = Rcpp::String(value, CE_UTF8);
-        } catch (const std::exception& e) {
+            output[i] = r_string(value, max_bytes);
+        } catch (const punycoder::PunycoderError& e) {
             if (strict) {
                 Rcpp::stop("%s: %s", error_prefix, e.what());
             }
@@ -45,6 +66,34 @@ Rcpp::CharacterVector transform_strings(
     }
 
     return output;
+}
+
+// The value .normalize_settings() makes in R, as host_normalize_one() takes it.
+// A setting that is missing there is an error here. R has checked the two rules
+// below, with better messages; these are the backstop for internal callers that
+// skip it. An unshipped version stops rather than giving NA: it is the caller's
+// error, not invalid host data, and falling back to the default would make a
+// reproducibility key describe a normalization that never happened
+// (PUNY-nblrvplp).
+punycoder::NormalizeOptions read_settings(const Rcpp::List& settings) {
+    const auto flag = [&settings](const char* name) {
+        return Rcpp::as<bool>(settings[name]);
+    };
+    punycoder::NormalizeOptions opts;
+    opts.check_hyphens = flag("check_hyphens");
+    opts.use_std3 = flag("use_std3");
+    opts.verify_dns_length = flag("verify_dns_length");
+    opts.cap_label_length = flag("cap_label_length");
+    if (!opts.cap_label_length && opts.verify_dns_length) {
+        Rcpp::stop("cap_label_length = FALSE requires verify_dns_length = FALSE");
+    }
+    const std::string version =
+        Rcpp::as<std::string>(settings["unicode_version"]);
+    opts.unicode_version = punycoder::find_unicode_version(version.c_str());
+    if (opts.unicode_version == nullptr) {
+        Rcpp::stop("Unsupported Unicode version: " + version);
+    }
+    return opts;
 }
 
 // One backend's answers for compare_backends_cpp(): for each name the result
@@ -78,8 +127,8 @@ BackendAnswers ask_backend(
         try {
             const std::string value =
                 fn(Rcpp::as<std::string>(input[i]), backend, strict);
-            answers.results[i] = Rcpp::String(value, CE_UTF8);
-        } catch (const std::exception& e) {
+            answers.results[i] = r_string(value);
+        } catch (const punycoder::PunycoderError& e) {
             answers.errors[i] = Rcpp::String(e.what(), CE_UTF8);
         }
     }
@@ -130,13 +179,7 @@ Rcpp::List validate_domain_cpp(Rcpp::CharacterVector domains, bool strict = true
             error_codes[i] = Rcpp::CharacterVector::create(
                 punycoder::error_code_name(e.code())
             );
-        } catch (const std::exception& e) {  // # nocov start
-            // Defensive: check_domain only throws PunycoderError;
-            // this arm catches non-domain exceptions (e.g. std::bad_alloc).
-            valid[i] = false;
-            errors[i] = Rcpp::CharacterVector::create(e.what());
-            error_codes[i] = Rcpp::CharacterVector::create("unknown_error");
-        }  // # nocov end
+        }
     }
 
     return Rcpp::List::create(
@@ -195,39 +238,14 @@ Rcpp::List compare_backends_cpp(
 // NA-on-invalid signal). The result is always lowercase ASCII, so no element
 // encoding needs to be set. Names are preserved.
 //
-// `unicode_version` selects the table set and is always an explicit string: R
-// resolves its own NULL-means-the-pin default before calling, so no version
-// argument is ever absent by the time it reaches here. An unshipped version
-// stops rather than returning NA -- that is a caller error, not invalid host
-// data, and silently falling back to the default would make a reproducibility
-// key describe a normalization that never happened (PUNY-nblrvplp). R checks
-// first and produces the actionable message; this check is the backstop for
-// the internal callers that bypass it.
+// `settings` is a value of .normalize_settings().
 //
 // [[Rcpp::export]]
 Rcpp::CharacterVector host_normalize_cpp(Rcpp::CharacterVector x,
-                                         std::string unicode_version,
-                                         bool check_hyphens = true,
-                                         bool use_std3 = true,
-                                         bool verify_dns_length = true,
-                                         bool cap_label_length = true) {
+                                         Rcpp::List settings) {
+    const punycoder::NormalizeOptions opts = read_settings(settings);
     R_xlen_t n = x.size();
     Rcpp::CharacterVector out(n);
-
-    punycoder::NormalizeOptions opts;
-    opts.check_hyphens = check_hyphens;
-    opts.use_std3 = use_std3;
-    opts.verify_dns_length = verify_dns_length;
-    // R refuses this combination first, with the actionable message; this is
-    // the backstop for internal callers (PUNY-usyzlrmo).
-    if (!cap_label_length && verify_dns_length) {
-        Rcpp::stop("cap_label_length = FALSE requires verify_dns_length = FALSE");
-    }
-    opts.cap_label_length = cap_label_length;
-    if (!punycoder::unicode_version_from_string(unicode_version.c_str(),
-                                                opts.unicode_version)) {
-        Rcpp::stop("Unsupported Unicode version: " + unicode_version);
-    }
 
     for (R_xlen_t i = 0; i < n; ++i) {
         if (Rcpp::CharacterVector::is_na(x[i])) {
@@ -237,59 +255,39 @@ Rcpp::CharacterVector host_normalize_cpp(Rcpp::CharacterVector x,
 
         const punycoder::HostNormalizeResult result =
             punycoder::host_normalize_one(Rcpp::as<std::string>(x[i]), opts);
-        out[i] = result.valid ? Rcpp::String(result.value) : NA_STRING;
+        out[i] = result.valid ? r_string(result.value) : NA_STRING;
     }
 
     out.attr("names") = x.attr("names");
     return out;
 }
 
-// Unicode version of the table set host_normalize() uses by default -- the
-// single source of truth read by normalization_profile_info() (contract
-// section 7). Reported from the version registry rather than from a table
-// header, so this file does not recompile when a table set is added.
-//
-// [[Rcpp::export]]
-std::string normalization_unicode_version_cpp() {
-    return std::string(
-        punycoder::unicode_version_string(punycoder::kDefaultUnicodeVersion));
-}
-
-// The longest A-label host_normalize() decodes or emits under the given
-// cap_label_length: the label_length_cap column of normalization_profile_info(),
-// read from NormalizeOptions so the column and the pipeline cannot disagree
+// The longest A-label host_normalize() decodes or emits under these settings:
+// the label_length_cap column of normalization_profile_info(), read from
+// NormalizeOptions so the column and the pipeline cannot disagree
 // (PUNY-usyzlrmo).
 //
 // [[Rcpp::export]]
-int normalization_label_length_limit_cpp(bool cap_label_length = true) {
-    punycoder::NormalizeOptions opts;
-    opts.cap_label_length = cap_label_length;
-    return static_cast<int>(opts.label_length_limit());
+int normalization_label_length_limit_cpp(Rcpp::List settings) {
+    return static_cast<int>(read_settings(settings).label_length_limit());
 }
 
-// Every shipped table set: the string the registry gives it, the string its own
-// table unit reports (see table_reported_version(), which is how a facade
-// paired with the wrong version is caught), and which one is the pinned
-// default. Backs the exported unicode_versions() and the actionable
-// "shipped versions are ..." half of an unsupported-version error.
+// The shipped Unicode versions, oldest first, the one that the tables say they
+// are of, which one is the pinned default, and the profile revision that goes
+// with that pin. Backs the exported unicode_versions(), the profile token, and
+// the actionable "shipped versions are ..." half of an unsupported-version error.
 //
 // [[Rcpp::export]]
 Rcpp::List unicode_versions_cpp() {
-    const std::size_t n = punycoder::unicode_version_count();
-    Rcpp::CharacterVector registry(n);
-    Rcpp::CharacterVector reported(n);
-
-    for (std::size_t i = 0; i < n; ++i) {
-        const punycoder::UnicodeVersion v = punycoder::unicode_version_at(i);
-        registry[i] = punycoder::unicode_version_string(v);
-        reported[i] = punycoder::table_reported_version(v);
+    Rcpp::CharacterVector shipped(punycoder::UNICODE_VERSION_COUNT);
+    for (std::size_t i = 0; i < punycoder::UNICODE_VERSION_COUNT; ++i) {
+        shipped[i] = punycoder::UNICODE_VERSIONS[i].name;
     }
-
     return Rcpp::List::create(
-        Rcpp::Named("version") = registry,
-        Rcpp::Named("reported") = reported,
-        Rcpp::Named("default") = std::string(punycoder::unicode_version_string(
-            punycoder::kDefaultUnicodeVersion))
+        Rcpp::Named("version") = shipped,
+        Rcpp::Named("tables") = punycoder::ucd::UNICODE_VERSION,
+        Rcpp::Named("default") = punycoder::kDefaultUnicodeVersion,
+        Rcpp::Named("revision") = punycoder::kProfileRevision
     );
 }
 
@@ -302,20 +300,35 @@ double encode_call_count_cpp() {
     return static_cast<double>(punycoder::punycode_encode_call_count());
 }
 
-// Test-only: NFC of each string under one shipped version's tables, so the
-// suite can check nfc() alone against Unicode's NormalizationTest file (#13).
+// Test-only: what puny_encode() and puny_decode() do with a result over the
+// length R can hold, without making one of 2 GB, and with a lack of memory
+// (#31). The codec here returns the name as it is, has no memory for the empty
+// one, and fails on "?" for a reason that is not about the name.
+//
+// [[Rcpp::export]]
+Rcpp::CharacterVector transform_limits_cpp(Rcpp::CharacterVector x, bool strict,
+                                           int max_bytes) {
+    const DomainFn codec = [](const std::string& domain,
+                              const punycoder::LabelBackend&, bool) {
+        if (domain.empty()) {
+            throw std::bad_alloc();
+        }
+        if (domain == "?") {
+            throw std::runtime_error("not about the name");
+        }
+        return domain;
+    };
+    return transform_strings(x, strict, "Error", codec,
+                             static_cast<std::size_t>(max_bytes));
+}
+
+// Test-only: NFC of each string, so the suite can check nfc() alone against
+// Unicode's NormalizationTest files (#13).
 // host_normalize() cannot stand in for it: mapping runs first there, and most
 // of that file's strings are not hosts. Ill-formed UTF-8 is an error.
 //
 // [[Rcpp::export]]
-Rcpp::CharacterVector nfc_cpp(Rcpp::CharacterVector x,
-                              std::string unicode_version) {
-    punycoder::UnicodeVersion version = punycoder::kDefaultUnicodeVersion;
-    if (!punycoder::unicode_version_from_string(unicode_version.c_str(),
-                                                version)) {
-        Rcpp::stop("Unsupported Unicode version: " + unicode_version);
-    }
-
+Rcpp::CharacterVector nfc_cpp(Rcpp::CharacterVector x) {
     Rcpp::CharacterVector out(x.size());
     for (R_xlen_t i = 0; i < x.size(); ++i) {
         if (Rcpp::CharacterVector::is_na(x[i])) {
@@ -324,10 +337,7 @@ Rcpp::CharacterVector nfc_cpp(Rcpp::CharacterVector x,
         }
         const std::vector<uint32_t> cps =
             punycoder::utf8_to_codepoints(Rcpp::as<std::string>(x[i]));
-        out[i] = Rcpp::String(
-            punycoder::codepoints_to_utf8(punycoder::nfc_at_version(cps, version)),
-            CE_UTF8
-        );
+        out[i] = r_string(punycoder::codepoints_to_utf8(punycoder::nfc(cps)));
     }
     return out;
 }

@@ -4,9 +4,7 @@
 
 # One vendored corpus per shipped Unicode version, so each engine is checked
 # against the expectations published WITH it (PUNY-qfautzhz). The filename holds
-# the DOTTED version exactly as unicode_versions() returns it -- no tag
-# translation at the call site. (The C++ side uses an underscore form,
-# unicode_tables_16_0_0.cpp, only because a C++ identifier cannot hold a dot.)
+# the version exactly as unicode_versions() returns it.
 idna_fixture_path <- function(version) {
   system.file("testdata", sprintf("IdnaTestV2-%s.txt", version),
               package = "punycoder")
@@ -102,12 +100,14 @@ idna_load_v2 <- function(path) {
 }
 
 # The corpus of one shipped version, parsed once per run. A version shipped
-# without its corpus is an error, never a skip.
+# without its corpus, or with another version's, is an error, never a skip.
 .idna_corpora <- new.env(parent = emptyenv())
 idna_corpus <- function(version) {
   if (is.null(.idna_corpora[[version]])) {
     path <- idna_fixture_path(version)
     if (!nzchar(path)) stop("no IdnaTestV2 corpus for Unicode ", version)
+    head <- readLines(path, n = 20L, encoding = "UTF-8")
+    stopifnot(paste("# Version:", version) %in% head)
     .idna_corpora[[version]] <- idna_load_v2(path)
   }
   .idna_corpora[[version]]
@@ -115,8 +115,8 @@ idna_corpus <- function(version) {
 
 # The corpus as a plain vector of distinct host inputs: both the source column
 # and the expected A-label column, since a valid output is itself a valid input
-# and doubling the pool costs nothing. Used by the tests that compare two table
-# sets or two builds against each other rather than against an expectation.
+# and doubling the pool costs nothing. Used by the tests that compare two
+# versions or two builds against each other rather than against an expectation.
 idna_v2_corpus <- function(version) {
   df <- idna_corpus(version)
   corpus <- unique(c(df$source, df$to_ascii))

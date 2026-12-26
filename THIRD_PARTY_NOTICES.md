@@ -16,15 +16,19 @@ Contact: bartek+punycoder@turczynski.pl
 
 ## Unicode Character Database
 
-- The canonical-host normalization tables in `src/unicode_tables_<version>.cpp`
-  are mechanically derived from the Unicode Character Database (UCD) by
+- The canonical-host normalization tables in `src/unicode_tables.cpp`, and the
+  differences of the older versions in `src/unicode_versions.cpp`, are
+  mechanically derived from the Unicode Character Database (UCD) by
   `data-raw/generate_unicode_tables.R` (UnicodeData.txt,
-  DerivedNormalizationProps.txt, and IdnaMappingTable.txt for UTS #46). One
-  self-contained table unit is generated and compiled in per shipped version.
-  - `src/unicode_tables_16_0_0.cpp`, from UCD version 16.0.0
+  DerivedNormalizationProps.txt, DerivedBidiClass.txt, DerivedJoiningType.txt,
+  and IdnaMappingTable.txt for UTS #46).
+  - The tables: UCD version 18.0.0
+    - Homepage: https://www.unicode.org/Public/18.0.0/
+  - The differences: UCD versions 16.0.0 and 17.0.0
     - Homepage: https://www.unicode.org/Public/16.0.0/
-  - `src/unicode_tables_17_0_0.cpp`, from UCD version 17.0.0
     - Homepage: https://www.unicode.org/Public/17.0.0/
+  - SHA-256 of every source file, those of the conformance files below included:
+    `data-raw/unicode-files.sha256`
   - License: Unicode License v3 (https://www.unicode.org/license.txt)
 - `inst/testdata/IdnaTestV2-<version>.txt` are the official UTS #46 conformance
   corpora, one per shipped Unicode version, vendored verbatim from the Unicode
@@ -32,9 +36,11 @@ Contact: bartek+punycoder@turczynski.pl
   `tests/testthat/test-idna-conformance.R` to verify `host_normalize()` against
   the standard at each version it can normalize with.
   - `inst/testdata/IdnaTestV2-16.0.0.txt`, version 16.0.0 (dated 2024-07-03)
-    - Homepage: https://www.unicode.org/Public/16.0.0/idna/IdnaTestV2.txt
+    - Homepage: https://www.unicode.org/Public/idna/16.0.0/IdnaTestV2.txt
   - `inst/testdata/IdnaTestV2-17.0.0.txt`, version 17.0.0 (dated 2025-05-01)
     - Homepage: https://www.unicode.org/Public/17.0.0/idna/IdnaTestV2.txt
+  - `inst/testdata/IdnaTestV2-18.0.0.txt`, version 18.0.0 (dated 2026-02-04)
+    - Homepage: https://www.unicode.org/Public/18.0.0/idna/IdnaTestV2.txt
   - License: Unicode License v3 (https://www.unicode.org/license.txt)
 - `tests/testthat/fixtures/NormalizationTest-<version>.txt.xz` are the official
   UAX #15 conformance files, one per shipped Unicode version, from the Unicode
@@ -46,6 +52,8 @@ Contact: bartek+punycoder@turczynski.pl
     - Homepage: https://www.unicode.org/Public/16.0.0/ucd/NormalizationTest.txt
   - `NormalizationTest-17.0.0.txt.xz`, version 17.0.0 (dated 2025-06-30)
     - Homepage: https://www.unicode.org/Public/17.0.0/ucd/NormalizationTest.txt
+  - `NormalizationTest-18.0.0.txt.xz`, version 18.0.0 (dated 2026-06-24)
+    - Homepage: https://www.unicode.org/Public/18.0.0/ucd/NormalizationTest.txt
   - License: Unicode License v3 (https://www.unicode.org/license.txt)
 
 ## Inspiration and compatibility notes

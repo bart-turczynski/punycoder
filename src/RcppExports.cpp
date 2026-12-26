@@ -70,39 +70,25 @@ BEGIN_RCPP
 END_RCPP
 }
 // host_normalize_cpp
-Rcpp::CharacterVector host_normalize_cpp(Rcpp::CharacterVector x, std::string unicode_version, bool check_hyphens, bool use_std3, bool verify_dns_length, bool cap_label_length);
-RcppExport SEXP _punycoder_host_normalize_cpp(SEXP xSEXP, SEXP unicode_versionSEXP, SEXP check_hyphensSEXP, SEXP use_std3SEXP, SEXP verify_dns_lengthSEXP, SEXP cap_label_lengthSEXP) {
+Rcpp::CharacterVector host_normalize_cpp(Rcpp::CharacterVector x, Rcpp::List settings);
+RcppExport SEXP _punycoder_host_normalize_cpp(SEXP xSEXP, SEXP settingsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type x(xSEXP);
-    Rcpp::traits::input_parameter< std::string >::type unicode_version(unicode_versionSEXP);
-    Rcpp::traits::input_parameter< bool >::type check_hyphens(check_hyphensSEXP);
-    Rcpp::traits::input_parameter< bool >::type use_std3(use_std3SEXP);
-    Rcpp::traits::input_parameter< bool >::type verify_dns_length(verify_dns_lengthSEXP);
-    Rcpp::traits::input_parameter< bool >::type cap_label_length(cap_label_lengthSEXP);
-    rcpp_result_gen = Rcpp::wrap(host_normalize_cpp(x, unicode_version, check_hyphens, use_std3, verify_dns_length, cap_label_length));
-    return rcpp_result_gen;
-END_RCPP
-}
-// normalization_unicode_version_cpp
-std::string normalization_unicode_version_cpp();
-RcppExport SEXP _punycoder_normalization_unicode_version_cpp() {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    rcpp_result_gen = Rcpp::wrap(normalization_unicode_version_cpp());
+    Rcpp::traits::input_parameter< Rcpp::List >::type settings(settingsSEXP);
+    rcpp_result_gen = Rcpp::wrap(host_normalize_cpp(x, settings));
     return rcpp_result_gen;
 END_RCPP
 }
 // normalization_label_length_limit_cpp
-int normalization_label_length_limit_cpp(bool cap_label_length);
-RcppExport SEXP _punycoder_normalization_label_length_limit_cpp(SEXP cap_label_lengthSEXP) {
+int normalization_label_length_limit_cpp(Rcpp::List settings);
+RcppExport SEXP _punycoder_normalization_label_length_limit_cpp(SEXP settingsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< bool >::type cap_label_length(cap_label_lengthSEXP);
-    rcpp_result_gen = Rcpp::wrap(normalization_label_length_limit_cpp(cap_label_length));
+    Rcpp::traits::input_parameter< Rcpp::List >::type settings(settingsSEXP);
+    rcpp_result_gen = Rcpp::wrap(normalization_label_length_limit_cpp(settings));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -126,15 +112,27 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// nfc_cpp
-Rcpp::CharacterVector nfc_cpp(Rcpp::CharacterVector x, std::string unicode_version);
-RcppExport SEXP _punycoder_nfc_cpp(SEXP xSEXP, SEXP unicode_versionSEXP) {
+// transform_limits_cpp
+Rcpp::CharacterVector transform_limits_cpp(Rcpp::CharacterVector x, bool strict, int max_bytes);
+RcppExport SEXP _punycoder_transform_limits_cpp(SEXP xSEXP, SEXP strictSEXP, SEXP max_bytesSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type x(xSEXP);
-    Rcpp::traits::input_parameter< std::string >::type unicode_version(unicode_versionSEXP);
-    rcpp_result_gen = Rcpp::wrap(nfc_cpp(x, unicode_version));
+    Rcpp::traits::input_parameter< bool >::type strict(strictSEXP);
+    Rcpp::traits::input_parameter< int >::type max_bytes(max_bytesSEXP);
+    rcpp_result_gen = Rcpp::wrap(transform_limits_cpp(x, strict, max_bytes));
+    return rcpp_result_gen;
+END_RCPP
+}
+// nfc_cpp
+Rcpp::CharacterVector nfc_cpp(Rcpp::CharacterVector x);
+RcppExport SEXP _punycoder_nfc_cpp(SEXP xSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type x(xSEXP);
+    rcpp_result_gen = Rcpp::wrap(nfc_cpp(x));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -145,12 +143,12 @@ static const R_CallMethodDef CallEntries[] = {
     {"_punycoder_validate_domain_cpp", (DL_FUNC) &_punycoder_validate_domain_cpp, 2},
     {"_punycoder_backend_info_cpp", (DL_FUNC) &_punycoder_backend_info_cpp, 0},
     {"_punycoder_compare_backends_cpp", (DL_FUNC) &_punycoder_compare_backends_cpp, 3},
-    {"_punycoder_host_normalize_cpp", (DL_FUNC) &_punycoder_host_normalize_cpp, 6},
-    {"_punycoder_normalization_unicode_version_cpp", (DL_FUNC) &_punycoder_normalization_unicode_version_cpp, 0},
+    {"_punycoder_host_normalize_cpp", (DL_FUNC) &_punycoder_host_normalize_cpp, 2},
     {"_punycoder_normalization_label_length_limit_cpp", (DL_FUNC) &_punycoder_normalization_label_length_limit_cpp, 1},
     {"_punycoder_unicode_versions_cpp", (DL_FUNC) &_punycoder_unicode_versions_cpp, 0},
     {"_punycoder_encode_call_count_cpp", (DL_FUNC) &_punycoder_encode_call_count_cpp, 0},
-    {"_punycoder_nfc_cpp", (DL_FUNC) &_punycoder_nfc_cpp, 2},
+    {"_punycoder_transform_limits_cpp", (DL_FUNC) &_punycoder_transform_limits_cpp, 3},
+    {"_punycoder_nfc_cpp", (DL_FUNC) &_punycoder_nfc_cpp, 1},
     {NULL, NULL, 0}
 };
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env Rscript
 #
 # Fetch Unicode's two conformance files for every Unicode version punycoder
-# ships a table set for, and vendor one copy of each per version:
+# ships, and vendor one copy of each per version:
 #
 # - IdnaTestV2.txt, the UTS #46 corpus, under inst/testdata/;
 # - NormalizationTest.txt, the UAX #15 corpus, under tests/testthat/fixtures/,
@@ -23,10 +23,14 @@
 # characters and names: that is two thirds of 2.8 MB per version. It is then
 # compressed with xz.
 
-# The versions to vendor. Kept in sync with PUNYCODER_UNICODE_VERSIONS in
-# src/punycoder_unicode_version.h -- i.e. with what unicode_versions() reports.
-# Adding a table set means adding it here and re-running this script.
-unicode_versions <- c("16.0.0", "17.0.0")
+# The versions to vendor: those that data-raw/generate_unicode_tables.R wrote,
+# which is also what unicode_versions() reports.
+unicode_versions <- readLines(file.path("src", "unicode_versions.cpp"))
+unicode_versions <- regmatches(
+  unicode_versions,
+  regexpr('(?<=^  \\{")[0-9.]+', unicode_versions, perl = TRUE)
+)
+stopifnot(length(unicode_versions) > 0L)
 
 # Every output name derives from the version string alone, in the same
 # derived-not-hand-written spirit as the table generator (ADR-011/ADR-012). The

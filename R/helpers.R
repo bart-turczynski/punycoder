@@ -20,19 +20,37 @@
   }
 }
 
-#' Validate the normalization flags
+#' The tag a setting adds to the profile token when it is `FALSE`
 #'
-#' The same flags gate `host_normalize()` and `normalization_profile_info()`:
-#' the three UTS #46 ones and `cap_label_length`. Validation order is part of
-#' the contract: a call passing several bad flags reports `check_hyphens`
-#' first, and a combination is checked only once each flag is valid.
-#' @param check_hyphens,use_std3,verify_dns_length,cap_label_length Values to
-#'   check
+#' In the order the token has them. A tag never changes once released: the
+#' tokens are cache keys.
 #' @keywords internal
 #' @noRd
-.assert_normalize_flags <- function(check_hyphens, use_std3,
-                                    verify_dns_length,
-                                    cap_label_length = TRUE) {
+.profile_tags <- c(
+  check_hyphens = "no-check-hyphens",
+  use_std3 = "no-std3",
+  verify_dns_length = "no-verify-dns-length",
+  # Not a UTS #46 flag, but it changes which labels convert (PUNY-usyzlrmo).
+  cap_label_length = "no-label-cap"
+)
+
+#' Check the settings of a normalization and make them one value
+#'
+#' `host_normalize()` hands the result to C++ and `normalization_profile_info()`
+#' describes it, so the profile token can't name a normalization that didn't
+#' run (#23). No argument has a default: one that is forgotten is an error.
+#'
+#' The order of the checks is part of the contract: a call with several bad
+#' flags reports the first, a combination is checked once each flag is valid,
+#' and the version comes last.
+#' @param check_hyphens,use_std3,verify_dns_length,cap_label_length As given to
+#'   `host_normalize()`
+#' @param unicode_version As given to `host_normalize()`
+#' @return A named list: the four flags, and `unicode_version` as a string
+#' @keywords internal
+#' @noRd
+.normalize_settings <- function(check_hyphens, use_std3, verify_dns_length,
+                                cap_label_length, unicode_version) {
   .assert_flag(check_hyphens, "check_hyphens")
   .assert_flag(use_std3, "use_std3")
   .assert_flag(verify_dns_length, "verify_dns_length")
@@ -43,12 +61,48 @@
     stop("cap_label_length = FALSE requires verify_dns_length = FALSE.",
          call. = FALSE)
   }
+  list(
+    check_hyphens = check_hyphens,
+    use_std3 = use_std3,
+    verify_dns_length = verify_dns_length,
+    cap_label_length = cap_label_length,
+    unicode_version = .resolve_unicode_version(unicode_version)
+  )
+}
+
+#' The `profile` token of a normalization
+#'
+#' The default profile gives the bare token. Every setting that is relaxed and
+#' every other Unicode version than the pinned one adds a tag, in a fixed order,
+#' so two profiles never share a token. The token is a coarse cache key only:
+#' the columns of `normalization_profile_info()` hold the exact identity
+#' (PUNY-nblrvplp). `check_bidi`, `check_joiners` and `transitional` are fixed,
+#' so they never enter it.
+#'
+#' Choosing another Unicode version doesn't change the revision, `-vN`. Moving
+#' the pin does, because the bare token means "whatever the pin is" (ADR-017):
+#' see `kProfileRevision` in src/punycoder_unicode_version.h.
+#' @param settings A value of `.normalize_settings()`
+#' @keywords internal
+#' @noRd
+.normalization_profile_token <- function(settings) {
+  info <- .unicode_version_info()
+  # vapply() stops where a setting is missing.
+  relaxed <- !vapply(settings[names(.profile_tags)], identity, NA)
+  other_version <- if (settings$unicode_version != info$default) {
+    paste0("unicode-", settings$unicode_version)
+  }
+  paste(
+    c(paste0("uts46-nontransitional-std3-v", info$revision),
+      .profile_tags[relaxed], other_version),
+    collapse = "+"
+  )
 }
 
 #' Resolve and validate a requested Unicode version
 #'
 #' `NULL` means the version this build pins, which is the only implicit answer
-#' allowed. Anything else must name a table set the build actually shipped: an
+#' allowed. Anything else must name a version the build actually shipped: an
 #' unsupported version is a hard error listing what is available, never a silent
 #' fall back to the default. Silent fallback would let a caller record a
 #' reproducibility key describing a normalization that never ran, which is the
@@ -261,16 +315,15 @@
   compare_backends_cpp(.as_utf8(x), mode, strict)
 }
 
-# Internal table-set metadata: the registry strings, the strings the table units
-# report about themselves, and the pinned default. The public unicode_versions()
-# exposes only the first of those; the second exists for the facade-wiring test.
+# The shipped Unicode versions, the version that the tables say they are of (for
+# a test), the pinned default and the profile revision that goes with it. The
+# public unicode_versions() exposes only the first of those.
 #
 # Memoized because .resolve_unicode_version() consults it on every
-# host_normalize() call, and the answer is fixed at build time -- it is a
-# property of which table units were compiled in, so nothing in a session can
-# change it. Measured at ~0.75us per call, which is ~19% of a single-host
-# host_normalize(); invisible on a vectorized call and not on a loop over
-# scalars. The cache is per session, filled on first use rather than in
+# host_normalize() call, and the answer is fixed at build time, so nothing in a
+# session can change it. Measured at ~0.75us per call, which is ~19% of a
+# single-host host_normalize(); invisible on a vectorized call and not on a loop
+# over scalars. The cache is per session, filled on first use rather than in
 # .onLoad(), so it cannot run before the shared object is loaded.
 # @keywords internal
 # @noRd
@@ -293,12 +346,11 @@
   encode_call_count_cpp()
 }
 
-# Internal hook used by tests: Unicode NFC of each string under the tables of
-# one shipped version, without the mapping and validation host_normalize()
-# wraps around it (#13).
+# Internal hook used by tests: Unicode NFC of each string, without the mapping
+# and validation host_normalize() wraps around it (#13).
 # @keywords internal
 # @noRd
-.nfc <- function(x, unicode_version) {
+.nfc <- function(x) {
   .assert_character(x)
-  nfc_cpp(.as_utf8(x), unicode_version)
+  nfc_cpp(.as_utf8(x))
 }

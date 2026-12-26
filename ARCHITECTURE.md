@@ -99,9 +99,9 @@ dependencies, so stale `.o` files cause silent ABI skew.
 | `punycoder_algorithm.cpp` | The in-tree RFC 3492 encoder/decoder (fallback). |
 | `punycoder_utf8.cpp` | UTF-8 ↔ codepoint conversion + ASCII helpers. |
 | `punycoder_errors.cpp` | `PunycoderError`, its `ErrorCode` → text map, and `throw_error(ErrorCode)`. |
-| `unicode_tables_16_0_0.cpp` / `.h`, `unicode_tables_17_0_0.cpp` / `.h` | **Generated** vendored Unicode data, one self-contained unit per shipped version, each ending in a `struct Tables` facade. |
-| `punycoder_unicode_version.h` / `.cpp` | **Leaf.** `PUNYCODER_UNICODE_VERSIONS(X)`, `UnicodeVersion`, `kDefaultUnicodeVersion`, string↔enum helpers. |
-| `unicode_tables_registry.h` | Resolves the facade column; included only by the two units that instantiate the pipeline. |
+| `unicode_tables.cpp` / `.h` | **Generated** Unicode data of the newest shipped version. |
+| `unicode_versions.cpp` | **Generated** list of the shipped versions, each older one as differences from those tables. |
+| `punycoder_unicode_version.h` / `.cpp` | `UnicodeVersion`, `kDefaultUnicodeVersion`, `kProfileRevision`, and the check for characters that came later. |
 | `RcppExports.cpp` | **Generated** Rcpp glue: the C entry points and their registration (`R_init_punycoder`). |
 
 ### Native Code
@@ -187,39 +187,42 @@ touching `// [[Rcpp::export]]` attributes, regenerate glue with
 ```
 data-raw/generate_unicode_tables.R      # network access happens ONLY here
    ├─ downloads UCD files (cached under git-ignored data-raw/.ucd-cache/)
-   └─ writes src/unicode_tables_<tag>.{h,cpp}    ← committed, generated
+   ├─ checks each older version's list against that version's own data
+   └─ writes src/unicode_tables.{h,cpp}, src/unicode_versions.cpp  ← committed
 runtime / build                          # NEVER downloads anything
 ```
 
 Normalization depends on this vendored data (combining class, decompositions,
 composition, UTS #46 mapping/status, combining-mark set, `Bidi_Class`,
-`Joining_Type`). Every output name — filenames, header guard, C++ namespace —
-derives from the single version string the generator takes as its required
-command-line argument, and the UCD cache is scoped per version.
+`Joining_Type`). The generator takes the versions to ship as its arguments, and
+the UCD cache is scoped per version.
 
-**Several table sets ship at once (ADR-015).** 16.0.0 and 17.0.0 are both
-compiled in; `PUNYCODER_UNICODE_VERSIONS(X)` in `src/punycoder_unicode_version.h`
-lists them, and the enum, the version strings, the explicit `nfc<T>` /
-`Normalizer<T>` instantiations, and the dispatch switch are all expansions of
-that one list. Adding a version is two adjacent hand edits: one `#include` in
-`src/unicode_tables_registry.h`, one `X(...)` row in the list. The switch in
-`host_normalize_one()` has no `default:` label, so doing only half of that is a
-`-Wswitch` warning plus a link error.
-
-The version is bound at **compile** time — one branch per host, never per code
-point — because the inline table bounds that ADR-013 and ADR-014 depend on
-cannot survive a function-pointer accessor. Trie shapes differ per version and
-are not shared.
+**Several versions ship on one set of tables (ADR-021).** The newest version has
+the full set. An older one, 17.0.0 or 16.0.0, is that set and a list of
+differences in `src/unicode_versions.cpp`: the ranges of characters that came
+later, and the characters whose `Bidi_Class` was another one.
+`host_normalize_one()` refuses a host that holds a later character, before
+mapping and again in the payload of an `xn--` label, and the Bidi rule asks for
+the class a character had in that version. Everything else is the same code on
+the same tables.
 
 The public surface **defaults** to one pinned version per release (currently
-17.0.0, `kDefaultUnicodeVersion`) and selects another per call with
+18.0.0, `kDefaultUnicodeVersion`) and selects another per call with
 `host_normalize(unicode_version = )`, listing what is available via
 `unicode_versions()` (ADR-016). `NULL` means the pin; an unshipped version is an
 error, never a fall back. A non-default selection appends `+unicode-<version>`
 to the `profile` token, so a call at the pin yields the bare token. Moving the
 pin itself is a deliberate, reviewed behavior change that also increments the
 token's `-vN` revision, because the bare token is default-relative — see
-ADR-004, ADR-017, and `dev/normalization-contract.md` §3 and §8.
+ADR-004, ADR-017, and `dev/normalization-contract.md` §3 and §8. The revision,
+`kProfileRevision`, stands next to the pin, and a test pins the two as a pair.
+
+The settings of a call are one value, made and checked by
+`.normalize_settings()` in `R/helpers.R`. `host_normalize()` hands it to C++ and
+`normalization_profile_info()` describes it. A new setting is an argument of
+those two functions and of that one, a tag in `.profile_tags` beside it, a
+member of `NormalizeOptions` with a line in `read_settings()`
+(`src/exports.cpp`), and a column of the profile.
 
 The four accessors that profile hot — combining class, UTS #46 mapping,
 decomposition, `Bidi_Class` — are **two-stage tries**: `STAGE2[(STAGE1[cp >>
@@ -282,12 +285,13 @@ Grouped by concern; add tests to the matching file for any user-visible change:
   after editing the enum (ADR-009).
 - **Backend-specific code** → `punycoder_backend.cpp` only; never sprinkle
   `#ifdef PUNYCODER_USE_LIBIDN2` through domain code (ADR-008).
-- **New Unicode table set** → run `Rscript data-raw/generate_unicode_tables.R
-  <version>` (the version is a required argument, not a line to edit), re-run it
-  per already-shipped version to confirm `git diff src/` stays empty for those,
-  then add the `#include` to `src/unicode_tables_registry.h` and the `X(...)` row to
-  `PUNYCODER_UNICODE_VERSIONS` — generation and registration in **one** commit
-  (ADR-015); an unreferenced table object still links in.
-- **Unicode version bump** (which table set is the pinned default) → move
-  `kDefaultUnicodeVersion`; `normalization_profile_info()` reads it. Follow
+- **New Unicode version** → run `Rscript data-raw/generate_unicode_tables.R` with
+  every version to ship, then `Rscript data-raw/fetch_idna_fixtures.R` for their
+  conformance files (ADR-021), and add the SHA-256 of the new source files to
+  `data-raw/unicode-files.sha256`. No code names a version but the pin; what else
+  does is `THIRD_PARTY_NOTICES.md`, `README.Rmd`, the vignettes and
+  `test-unicode-versions.R`.
+- **Unicode version bump** (which version is the pinned default) → move
+  `kDefaultUnicodeVersion` and raise `kProfileRevision`;
+  `normalization_profile_info()` reads both. Follow
   `dev/normalization-contract.md` §8.
