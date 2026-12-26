@@ -77,7 +77,7 @@ dependencies, so stale `.o` files cause silent ABI skew.
 
 | File | Responsibility |
 |---|---|
-| `punycoder.R` | `puny_*` surface + validators exports. |
+| `punycoder.R` | `puny_*` surface. |
 | `normalize.R` | `host_normalize()` + `normalization_profile_info()`. |
 | `validators.R` | `is_punycode()`, `is_idn()`, `validate_domain()`. |
 | `results.R` | S3 `print`/summary for `punycoder_validation`. |
@@ -134,7 +134,7 @@ The codec does **no** Unicode normalization — that is `host_normalize()`'s job
 
 Always in-tree, always backend-independent for accept/reject and output (ADR-003):
 
-1. `host_normalize()` (R) validates the three logical flags and passes the vector
+1. `host_normalize()` (R) validates its settings, four flags and the Unicode version, and passes the vector
    down; **it never reads `punycoder.strict`** and never aborts on invalid data.
 2. `host_normalize_one` (C++) runs the UTS #46 pipeline per element: terminal-dot
    capture (VerifyDnsLength only) → map (case fold / map / disallow) → NFC → label split → per-label
@@ -270,7 +270,7 @@ Grouped by concern; add tests to the matching file for any user-visible change:
 | `test-rfc3492` | RFC 3492 golden vectors (`inst/testdata/rfc3492_vectors.csv`). |
 | `test-backends` | libidn2 vs fallback parity. |
 | `test-normalize` | `host_normalize` behavior + profile flags. |
-| `test-idna-conformance` | UTS #46 conformance vectors, once per shipped Unicode version (`inst/testdata/IdnaTestV2-<version>.txt`). |
+| `test-idna-conformance` | UTS #46 conformance vectors, once per shipped Unicode version (`tests/testthat/fixtures/IdnaTestV2-<version>.txt.xz`). |
 | `test-nfc` | NFC alone, against Unicode's NormalizationTest file, once per shipped Unicode version (`tests/testthat/fixtures/NormalizationTest-<version>.txt.xz`). |
 | `test-validators` | Predicate/validation helpers. |
 | `test-contracts` | NA / error policy (strict vs non-strict). |
@@ -289,8 +289,8 @@ Grouped by concern; add tests to the matching file for any user-visible change:
   every version to ship, then `Rscript data-raw/fetch_idna_fixtures.R` for their
   conformance files (ADR-021), and add the SHA-256 of the new source files to
   `data-raw/unicode-files.sha256`. No code names a version but the pin; what else
-  does is `THIRD_PARTY_NOTICES.md`, `README.Rmd`, the vignettes and
-  `test-unicode-versions.R`.
+  does is `THIRD_PARTY_NOTICES.md`, `inst/COPYRIGHTS`, `README.Rmd`, the
+  vignettes and `test-unicode-versions.R`.
 - **Unicode version bump** (which version is the pinned default) → move
   `kDefaultUnicodeVersion` and raise `kProfileRevision`;
   `normalization_profile_info()` reads both. Follow

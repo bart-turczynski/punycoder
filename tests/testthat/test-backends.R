@@ -1,7 +1,11 @@
 # Backend parity (PSLR-gnmvyymh).
 #
 # The in-tree fallback and the optional libidn2 label backend must make
-# IDENTICAL accept/reject decisions and produce IDENTICAL canonical output.
+# IDENTICAL accept/reject decisions and produce IDENTICAL canonical output, with
+# one exception: under strict = FALSE libidn2 refuses an A-label without digits,
+# such as "xn--a-", which the fallback decodes to "a". The package gives "a" on
+# every build, since "libidn2+fallback" asks the fallback for a label that
+# libidn2 refuses.
 # Error *messages* are deliberately NOT part of the contract: the two backends
 # word rejections differently (e.g. for "xn--zzz999.com" the fallback reports
 # "Truncated punycode input" while libidn2 reports "string contains invalid
@@ -99,7 +103,6 @@ test_that("backend info exposes availability and selected backend", {
   expect_type(info$automatic, "character")
   expect_type(info$has_libidn2, "logical")
   expect_length(info$has_libidn2, 1)
-  # What normalization_profile_info() documents as its `backend`.
   expect_identical(
     info$automatic, if (info$has_libidn2) "libidn2+fallback" else "fallback"
   )

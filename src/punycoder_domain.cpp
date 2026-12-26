@@ -69,6 +69,8 @@ void append_label(
         throw PunycoderError(ErrorCode::label_length_limit);
     }
 
+    // The label as given: "xn----bga" passes, although it stands for a label
+    // that starts with a hyphen. The help says so (#34).
     if (strict && (label.front() == '-' || label.back() == '-')) {
         // Behaviorally covered (see test-validators.R), but the coverage tool
         // does not credit this throw.
@@ -98,10 +100,12 @@ void append_label(
         if (!decoded.ok) {
             throw PunycoderError(decoded.error, decoded.detail);
         }
-        // Non-strict callers keep the lenient best-effort decode.
+        // Non-strict callers keep the lenient best-effort decode. RFC 5891
+        // section 5.3 asks for this check. No label is known that fails it here:
+        // a payload decodes to a label of its own unless only its case differs,
+        // and one without a non-ASCII character ends in a hyphen, which is
+        // refused above.
         if (strict && !is_canonical_alabel(label, decoded.value, rules)) {
-            // Behaviorally covered (non-canonical A-label test in
-            // test-validators.R); the tool does not credit this throw.
             throw PunycoderError(ErrorCode::invalid_punycode_label);  // # nocov
         }
         if (purpose == Purpose::decode) {

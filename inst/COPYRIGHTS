@@ -12,7 +12,7 @@ In the source package and compiled into the installed one:
 - src/unicode_tables.cpp and src/unicode_tables.h, the tables of version 18.0.0
 - src/unicode_versions.cpp, the differences of versions 16.0.0 and 17.0.0
 
-Both are derived from UnicodeData.txt, DerivedNormalizationProps.txt,
+All three are derived from UnicodeData.txt, DerivedNormalizationProps.txt,
 DerivedBidiClass.txt, DerivedJoiningType.txt and IdnaMappingTable.txt.
 
 In the source package only, one per version:

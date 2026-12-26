@@ -879,7 +879,7 @@ trie_call <- function(prefix, var = "cp") {
 
 # What the generated files are made from, in each of them (#37).
 ucd_notice <- c(
-  "// Derived from the Unicode Character Database, Copyright (c) Unicode, Inc.,",
+  "// Made from the Unicode Character Database, Copyright (c) Unicode, Inc.,",
   "// under the Unicode License v3: see inst/COPYRIGHTS."
 )
 

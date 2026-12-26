@@ -9,9 +9,10 @@ puny_decode(x, strict = getOption("punycoder.strict", TRUE))
 \arguments{
 \item{x}{Character vector of ASCII punycode domains to decode}
 
-\item{strict}{Logical; whether to apply strict validation. Defaults to
-\code{getOption("punycoder.strict", TRUE)}. In strict mode the raw codec
-enforces structural checks but not DNS host length limits.}
+\item{strict}{Logical. \code{TRUE}, the default, stops at the first name that
+breaks a rule. \code{FALSE} gives \code{NA} for a name that can't be converted, and
+applies fewer rules: see below. The option \code{punycoder.strict} changes the
+default. Neither value applies the DNS length limits.}
 }
 \value{
 A character vector the same length as \code{x}, with each element
@@ -24,13 +25,37 @@ Converts ASCII Punycode (\verb{xn--}) domain names back to their Unicode
 representation. This is the inverse of \code{\link[=puny_encode]{puny_encode()}} and is the raw RFC
 3492 transform with A-label framing checks. DNS host length limits are
 intentionally not applied by this raw codec; use \code{\link[=validate_domain]{validate_domain()}} or
-\code{\link[=host_normalize]{host_normalize()}} when you need DNS host validation.
+\code{\link[=host_normalize]{host_normalize()}} when you need DNS host validation. A label longer than
+1024 octets is still rejected, and so is input that holds a \code{/}, \verb{?}, \verb{#},
+\code{@} or \code{:}, strict or not, because it looks like a URL.
 }
 \details{
+An \verb{xn--} label may be in capitals: \code{"XN--P1AI"} decodes to the same as
+\code{"xn--p1ai"}. ASCII characters of the decoded label keep their case. A label
+that is not an \verb{xn--} label comes back as given.
+
 Like \code{\link[=puny_encode]{puny_encode()}}, this is a \strong{low-level ASCII-Compatible Encoding
 helper, not an IDNA normalization API}: it does not apply UTS #46 mapping
 or NFC. For IDNA/UTS-46 host normalization, see \code{\link[=host_normalize]{host_normalize()}}.
 }
+\section{What \code{strict = FALSE} lets through}{
+
+\code{strict = FALSE} does more than give \code{NA} where \code{strict = TRUE} stops with an
+error. It also drops these rules:
+\itemize{
+\item ASCII characters must be letters, digits or hyphens;
+\item a label must not start or end with a hyphen, nor decode to one that does;
+\item an \verb{xn--} label must be what its decoded form encodes to.
+}
+
+So \code{"-x.test"}, \code{"a b.test"} and a name with a line break come back
+unchanged. An empty label, ill-formed UTF-8, an \verb{xn--} label that doesn't
+decode, a label over 1024 octets and text that looks like a URL still give
+\code{NA}. Where the result goes into a command or a URL, convert
+\code{x[validate_domain(x)$valid]}, or use \code{\link[=host_normalize]{host_normalize()}}, which gives \code{NA}
+for every name that breaks a rule.
+}
+
 \examples{
 # Basic decoding
 puny_decode("xn--caf-dma.com")

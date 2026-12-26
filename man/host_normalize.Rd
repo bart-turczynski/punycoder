@@ -34,34 +34,38 @@ decodes to one that again begins with \verb{xn--} still gives \code{NA} (UTS #46
 section 4.1, criterion 4).}
 
 \item{use_std3}{Logical scalar. When \code{TRUE} (the default) \code{UseSTD3ASCIIRules}
-restricts ASCII to letters, digits, and hyphen. \code{FALSE} admits other ASCII
-(e.g. \code{"_"}) that the selected Unicode version marks
-STD3-disallowed-but-valid.}
+restricts ASCII to letters, digits, and hyphen. \code{FALSE} admits every other
+ASCII character, not only \code{"_"}: spaces, control characters and what
+separates the parts of a URL, such as \code{/}, \code{:} and \code{@}, also where a
+compatibility character maps to one. Check the result before you put it
+into a URL: \code{grepl("^[a-z0-9._-]*$", host)}, say.}
 
 \item{verify_dns_length}{Logical scalar. When \code{TRUE} (the default) each
-A-label must be 1-63 octets and the whole host <= 253, so an empty label
-is rejected; the single trailing root dot (\code{"example.com."}) is the one
-exception. \code{FALSE} drops these checks, as UTS #46 section 4.2 step 4 does
-when \code{VerifyDnsLength} is false: over-long labels and hosts convert, and
-empty labels are kept wherever they sit (\code{"a..b"}, \code{".a"}, \code{"a.."}). An
-A-label longer than 1024 octets, the longest one this function decodes,
-still gives \code{NA} (16384 octets under \code{cap_label_length = FALSE}), so every
-result normalizes to itself under the same arguments. The
-empty string and \code{"."} then convert to themselves, matching the
+label of the result must be 1-63 octets and the whole host <= 253, so an
+empty label is rejected; the single trailing root dot (\code{"example.com."}) is
+the one exception. Only a final ASCII \code{.} counts as the root dot, not a
+character that maps to one, such as U+3002. \code{FALSE} drops these checks, as
+UTS #46 section 4.2 step 4 does when \code{VerifyDnsLength} is false: over-long
+labels and hosts convert, and empty labels are kept wherever they sit
+(\code{"a..b"}, \code{".a"}, \code{"a.."}). An \verb{xn--} label longer than 1024 octets, the
+longest one this function decodes, still gives \code{NA} (16384 octets under
+\code{cap_label_length = FALSE}), so every result normalizes to itself under the
+same arguments. A label that is all ASCII and has no \verb{xn--} may have any
+length. The empty string and \code{"."} then convert to themselves, matching the
 IdnaTestV2 rows for them, whose only errors are the \code{VerifyDnsLength} ones.}
 
 \item{unicode_version}{Character scalar naming a Unicode version this build
 ships, or \code{NULL} (the default) for the pinned one. See
 \code{\link[=unicode_versions]{unicode_versions()}}. An unshipped version is an error.}
 
-\item{cap_label_length}{Logical scalar. When \code{TRUE} (the default) an A-label,
-read or written, may be at most 1024 octets. \code{FALSE} raises that to 16384
-octets and requires \code{verify_dns_length = FALSE}; see Details.}
+\item{cap_label_length}{Logical scalar. When \code{TRUE} (the default) an \verb{xn--}
+label, read or written, may be at most 1024 octets. \code{FALSE} raises that to
+16384 octets and requires \code{verify_dns_length = FALSE}; see Details.}
 }
 \value{
 A character vector the same length as \code{x}. Each element is the
-canonical lowercase ASCII A-label host, or \code{NA_character_} when the input
-is \code{NA} or invalid under the profile. Under \code{verify_dns_length = FALSE} the
+canonical host in lowercase ASCII, or \code{NA_character_} when the input is
+\code{NA} or invalid under the profile. Under \code{verify_dns_length = FALSE} the
 host may hold empty labels, and may be \code{""} (for empty input, or input
 that maps to nothing, such as a soft hyphen) or \code{"."}.
 }
@@ -74,6 +78,9 @@ conversion to lowercase ASCII A-labels, and DNS length verification, while
 preserving whether the input carried a single terminal root dot.
 }
 \details{
+Letters that look alike stay different characters: \code{example.test} with a
+Cyrillic \code{a} is a valid host of its own.
+
 Unlike \code{\link[=puny_encode]{puny_encode()}}, invalid input is reported by returning
 \code{NA_character_} (never by aborting), so a caller can layer its own policy.
 See \code{\link[=normalization_profile_info]{normalization_profile_info()}} for the machine-readable identity of the
@@ -110,8 +117,9 @@ upstack in \code{rurl}, not here.
 
 \code{cap_label_length} is not a UTS #46 flag. It selects an opt-in profile for
 callers that follow UTS #46 ToASCII with \code{VerifyDnsLength} off for labels of
-any length, as the WHATWG URL Standard does. Under the default, an A-label
-longer than 1024 octets gives \code{NA}, whether it is the input or the output.
+any length, as the WHATWG URL Standard does. Under the default, an \verb{xn--}
+label longer than 1024 octets gives \code{NA}, whether it is the input or the
+output.
 \code{cap_label_length = FALSE} raises that limit to a hard ceiling of 16384
 octets, which bounds the cost of decoding. It requires
 \code{verify_dns_length = FALSE}, since \code{VerifyDnsLength} already bounds every
@@ -121,6 +129,8 @@ label at 63 octets.
 host_normalize(c("Example.COM", "m\u00FCnchen.de", "example.com."))
 host_normalize("a_b.com") # NA: STD3 rejects "_"
 host_normalize("a_b.com", use_std3 = FALSE) # "a_b.com"
+# That lets in all ASCII, also what a character maps to. U+FF0F gives "/":
+host_normalize("a\uFF0Fb.test", use_std3 = FALSE)
 host_normalize("a..b.com") # NA: empty label
 host_normalize("a..b.com", verify_dns_length = FALSE) # "a..b.com"
 host_normalize("example.com", unicode_version = unicode_versions()[[1L]])

@@ -30,7 +30,7 @@
     "rstats",
     "CRAN"
   ],
-  "notes": "Provides Punycode/IDNA encoding for R, built on Rcpp with an optional GNU libidn2 native backend and explicit UTS #46 processing. Descends from the hrbrmstr/punycode R package, rebuilt on libidn2. Part of a three-package ecosystem for URL handling in R: rurl (URL parsing/normalization), pslr (Public Suffix List matching), and punycoder (Punycode/IDNA).",
+  "notes": "Provides Punycode/IDNA encoding for R, built on Rcpp with an optional GNU libidn2 native backend and explicit UTS #46 processing. Descends from the hrbrmstr/punycode R package. Part of a three-package ecosystem for URL handling in R: rurl (URL parsing/normalization), pslr (Public Suffix List matching), and punycoder (Punycode/IDNA).",
   "related_identifiers": [
     {
       "identifier": "https://CRAN.R-project.org/package=punycoder",

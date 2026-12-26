@@ -36,7 +36,7 @@ International domain names containing Unicode characters (like café.com or мо
 
 - **Reliable encoding/decoding** following RFC 3492 standards
 - **High performance** for large datasets
-- **Comprehensive validation** with informative error messages
+- **Validation** that says which rule a name breaks. `validate_domain()` doesn't check which non-ASCII characters a name holds; `host_normalize()` does
 
 ## Basic Usage
 
@@ -73,7 +73,7 @@ is_punycode("café.com") # FALSE
 is_idn("café.com") # TRUE
 is_idn("example.com") # FALSE
 
-# Comprehensive domain validation
+# Check the form of domain names
 result <- validate_domain(c("café.com", "invalid..domain", "valid.org"))
 print(result)
 ```
@@ -94,7 +94,7 @@ puny_encode("Café.Example.COM")
 
 ### Invalid Input Returns NA
 
-`host_normalize()` does not follow the strict/non-strict switch described above. It is a separate contract: a host that fails UTS #46 validation is reported as `NA` and never raises an error, so callers can layer their own policy on top.
+`host_normalize()` has no `strict` argument and ignores the option `punycoder.strict` (see [Error Handling](#error-handling)). It is a separate contract: a host that fails UTS #46 validation is reported as `NA` and never raises an error, so callers can layer their own policy on top.
 
 ```{r normalize-na}
 host_normalize(c("valid.example", "example..com", "-bad-.example"))
@@ -159,7 +159,7 @@ table(is_punycode(encoded_domains))
 
 ## Error Handling
 
-The package provides robust error handling with informative messages:
+By default, `puny_encode()` and `puny_decode()` stop at the first name that breaks a rule. `validate_domain()` reports on every name:
 
 ```{r error-handling, eval=FALSE}
 # Strict validation (default)
@@ -167,7 +167,8 @@ try({
   puny_encode(c("valid.com", "")) # Empty string causes error
 })
 
-# Non-strict mode returns NA for invalid input
+# strict = FALSE returns NA for a name that can't be converted. It also applies
+# fewer rules, so "-x.test" comes back unchanged: see ?puny_encode
 result <- puny_encode(c("valid.com", ""), strict = FALSE)
 print(result)
 
@@ -200,7 +201,7 @@ system.time({
 You can configure package behavior using R options:
 
 ```{r options, eval=FALSE}
-# Set global strict validation
+# Make strict = FALSE the default for this session
 options(punycoder.strict = FALSE)
 
 # Check current setting
@@ -238,7 +239,7 @@ domains_df <- data.frame(
 
 ## Technical Details
 
-The package uses a C++ backend with Rcpp for performance, and follows RFC 3492 standards for punycode implementation. When `libidn2` is available at build time, `punycoder` uses it behind the same R-level API and falls back to the built-in implementation otherwise.
+The package uses a C++ backend with Rcpp for performance, and follows RFC 3492 standards for punycode implementation. When `libidn2` 2.3.5 or later is available at build time, `punycoder` uses it behind the same R-level API and falls back to the built-in implementation otherwise.
 
 ## See also
 
@@ -251,9 +252,10 @@ The package uses a C++ backend with Rcpp for performance, and follows RFC 3492 s
 
 `punycoder` descends from the earlier R
 [hrbrmstr/punycode](https://github.com/hrbrmstr/punycode) package and
-implements published standards directly: RFC 3492 (Punycode), the IDNA2008
-RFCs, Unicode UTS #46, and UAX #15 normalization, validated against the
-Unicode Consortium's IdnaTestV2 conformance data. It is built on `Rcpp` with
+implements published standards directly: RFC 3492 (Punycode), Unicode UTS #46
+with the Bidi and joiner rules of IDNA2008 (RFC 5893, RFC 5892), and UAX #15
+normalization, validated against the Unicode Consortium's IdnaTestV2 and
+NormalizationTest conformance data. It is built on `Rcpp` with
 an optional GNU libidn2 backend.
 
 The full list of credits — prior art, dependencies, the standards this code

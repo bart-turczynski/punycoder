@@ -359,12 +359,20 @@ test_that("validate_domain reports a decode error for malformed A-labels", {
     expect_true(res$error_codes[[1]] %in% decode_error_codes)
   }
 
-  check_rejected("xn--caf-")                             # non-canonical A-label
-  check_rejected("XN--CAF-")
   check_rejected(paste0("xn--", strrep("z", 40)))        # out-of-range decode
   check_rejected("xn--a*b", strict = FALSE)              # invalid digit
   check_rejected(paste0("xn--", strrep("9", 20)), strict = FALSE) # overflow
   check_rejected(paste0("xn--", strrep("z", 30)), strict = FALSE) # out of range
+})
+
+test_that("the characters of a non-ASCII label are not checked", {
+  # validate_domain() is no IDNA check, and its help says so (#36). Zero-width
+  # space, right-to-left override, fullwidth slash, U+FFFD, a leading accent,
+  # private use, a prefix before a non-ASCII letter, an ideographic full stop.
+  x <- c("\u200b.test", "a\u202eb.test", "a\uff0fb.test", "\ufffd.test",
+         "\u0301a.test", "\ue000.test", "xn--\u00fc", "\u4f8b\u3002test")
+  expect_identical(validate_domain(x)$valid, rep(TRUE, 8L))
+  expect_identical(host_normalize(x), c(rep(NA, 7L), "xn--fsq.test"))
 })
 
 test_that("an A-label in capitals is as valid as in lowercase", {

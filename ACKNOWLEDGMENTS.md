@@ -11,8 +11,8 @@ The packages I learned from before writing my own:
 - **urltools** (Oliver Keyes, Jay Jacobs, Drew Schmidt) — the R package I
   reached for first, and the reason `rurl` exists.
 - **hrbrmstr/punycode** (Bob Rudis) — the R package whose `puny_*` /
-  `is_punycode()` surface `punycoder` descends from before rebuilding it on
-  `libidn2` with explicit UTS #46 processing.
+  `is_punycode()` surface `punycoder` descends from before rebuilding it
+  with explicit UTS #46 processing.
 - **xsitemap** (Florian Joly and contributors) — the prior R take on sitemaps
   that `sitemapr` measured itself against.
 - **ultimate-sitemap-parser** (Python) — the parser whose behavior `sitemapr`
@@ -213,6 +213,7 @@ about.
 
 This file is about gratitude, not legal terms. The binding third-party license
 and attribution notices live alongside the code in each package — see that
-package's `THIRD_PARTY_NOTICES.md`, `inst/NOTICE`, and `LICENSE` files. In
-particular, the Public Suffix List data bundled in `pslr` is licensed under the
-Mozilla Public License 2.0, separately from the MIT-licensed package code.
+package's `THIRD_PARTY_NOTICES.md`, `inst/NOTICE` or `inst/COPYRIGHTS`, and
+`LICENSE` files. In particular, the Public Suffix List data bundled in `pslr` is
+licensed under the Mozilla Public License 2.0, separately from the MIT-licensed
+package code.

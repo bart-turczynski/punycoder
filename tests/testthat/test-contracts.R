@@ -88,6 +88,23 @@ test_that("non-strict decode of a non-ACE Unicode label passes through", {
   expect_true(is.na(puny_decode(raw_utf8(0xFF), strict = FALSE)))
 })
 
+test_that("strict = FALSE lets through what its help lists (#36)", {
+  kept <- c("-x.test", "x-.test", "a b.test", "a\nb.test", "a$b.test",
+            "a_b.test")
+  expect_identical(puny_encode(kept, strict = FALSE), kept)
+  expect_identical(puny_decode(kept, strict = FALSE), kept)
+  expect_identical(validate_domain(kept, strict = FALSE)$valid, rep(TRUE, 6L))
+  expect_identical(puny_encode("xn--a-", strict = FALSE), "xn--a-")
+  expect_identical(puny_decode("xn----bga", strict = FALSE), "-\u00e9")
+
+  refused <- c("a..b", raw_utf8(0xFF), "xn--", strrep("a", 1025), "a/b", "a:b")
+  expect_identical(puny_encode(refused, strict = FALSE), rep(NA_character_, 6L))
+  expect_identical(puny_decode(refused, strict = FALSE), rep(NA_character_, 6L))
+  # What the help offers instead refuses every one of them.
+  expect_identical(validate_domain(kept, strict = TRUE)$valid, rep(FALSE, 6L))
+  expect_identical(host_normalize(kept), rep(NA_character_, 6L))
+})
+
 test_that("fallback decode rejects non-LDH A-label input (PUNY-ypjwnagl)", {
   # The ASCII an A-label holds as it is must be letters, digits, hyphens or `_`
   # (#21); '(' ')' ',' '%' etc. are refused, not passed on, as libidn2 does.

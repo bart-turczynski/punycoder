@@ -183,9 +183,8 @@ test_that("strict decode enforces canonical A-label round-trip", {
     puny_decode("xn--80adxhks.xn--p1ai", strict = TRUE), "москва.рф"
   )
 
-  # A payload that decodes but isn't what its label encodes to: "xn--a-" has a
-  # delimiter and no digits, so it stands for "a", which has no A-label.
-  # Capitals don't change that.
+  # "xn--a-" has a delimiter and no digits, so it stands for "a", which has no
+  # A-label. Every label of this kind ends in a hyphen, and is refused for that.
   for (x in c("xn--a-.com", "XN--A-.COM")) {
     expect_error(puny_decode(x, strict = TRUE), "Error decoding domain")
     expect_error(puny_encode(x, strict = TRUE), "Error encoding domain")
@@ -194,6 +193,27 @@ test_that("strict decode enforces canonical A-label round-trip", {
 
   # Non-strict mode keeps the lenient best-effort decode.
   expect_identical(puny_decode("xn--a-.com", strict = FALSE), "a.com")
+})
+
+test_that("the hyphen rule is for a label as it is given", {
+  # "xn----bga" is "-" and U+00E9. Strict mode refuses that label, but accepts
+  # its xn-- form, which the help says (#34). Asked here of every non-ASCII
+  # label of up to three of these characters.
+  chars <- c("a", "-", "\u00E9", "\u4E2D")
+  labels <- unlist(lapply(1:3, function(n) {
+    do.call(paste0, expand.grid(rep(list(chars), n), stringsAsFactors = FALSE))
+  }))
+  unicode <- labels[is_idn(labels)]
+  encoded <- puny_encode(unicode, strict = FALSE)
+  good <- !grepl("^-|-$", unicode)
+  expect_identical(sum(good), 44L)
+
+  expect_identical(validate_domain(unicode)$valid, good)
+  expect_true(all(validate_domain(encoded)$valid))
+  expect_identical(puny_decode(encoded), unicode)
+  expect_identical(puny_encode(unicode[good]), encoded[good])
+  expect_error(puny_encode(unicode[!good][1L]), "start or end with hyphen")
+  expect_identical(is.na(host_normalize(encoded)), !good)
 })
 
 test_that("empty string edge cases", {

@@ -2,17 +2,19 @@
 % Please edit documentation in R/validators.R
 \name{validate_domain}
 \alias{validate_domain}
-\title{Comprehensive domain name validation}
+\title{Check the form of domain names}
 \usage{
 validate_domain(x, strict = getOption("punycoder.strict", TRUE))
 }
 \arguments{
 \item{x}{Character vector of domain names to validate}
 
-\item{strict}{Logical; whether to apply strict validation. Defaults to
-\code{getOption("punycoder.strict", TRUE)}. Strict validation checks the DNS
-length limits, 63 octets per label and 253 per name without the root dot,
-on the encoded (\verb{xn--}) form. \code{strict = FALSE} does not check them.}
+\item{strict}{Logical. \code{TRUE}, the default, applies every rule above. The DNS
+length limits are 63 octets per label and 253 per name without the root
+dot, on the encoded (\verb{xn--}) form. \code{FALSE} drops them and the rules on
+ASCII characters and hyphens; a label may then have 1024 octets as given,
+and \code{\link[=puny_encode]{puny_encode()}} can still refuse a valid name whose \verb{xn--} form is
+longer than that. The option \code{punycoder.strict} changes the default.}
 }
 \value{
 An object of class \code{"punycoder_validation"} (a named list)
@@ -28,11 +30,19 @@ valid domains). Missing input uses \code{"domain_na"}.}
 }
 }
 \description{
-Validates domain names according to RFC standards, checking for
-proper format, length restrictions, and character requirements.
-Supports both Unicode and ASCII domain names.
+Checks each name, in Unicode or in ASCII form, for what a host name needs: no
+empty label, no ASCII characters but letters, digits and hyphens, no hyphen
+at the start or end of a label, well-formed UTF-8, \verb{xn--} labels that decode,
+and the DNS length limits.
 }
 \details{
+This is \strong{not an IDNA check.} The characters of a non-ASCII label are not
+checked, only its hyphens, its length and its UTF-8. A zero-width space or a
+fullwidth slash is valid here, and an ideographic full stop (U+3002) doesn't
+end a label. Use \code{!is.na(host_normalize(x))} for the check of UTS #46.
+Neither tells you whether a name imitates another one with look-alike
+letters.
+
 Input that looks like a URL (\code{"https://example.com/"},
 \code{"user@example.com"}, \code{"example.com:80"}) is invalid whatever
 \code{strict} is, with the error code \code{"looks_like_url"}, as

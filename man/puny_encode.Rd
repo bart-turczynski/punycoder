@@ -9,9 +9,10 @@ puny_encode(x, strict = getOption("punycoder.strict", TRUE))
 \arguments{
 \item{x}{Character vector of Unicode domain names to encode}
 
-\item{strict}{Logical; whether to apply strict validation. Defaults to
-\code{getOption("punycoder.strict", TRUE)}. In strict mode the raw codec
-enforces structural checks but not DNS host length limits.}
+\item{strict}{Logical. \code{TRUE}, the default, stops at the first name that
+breaks a rule. \code{FALSE} gives \code{NA} for a name that can't be converted, and
+applies fewer rules: see below. The option \code{punycoder.strict} changes the
+default. Neither value applies the DNS length limits.}
 }
 \value{
 A character vector the same length as \code{x}, with each element
@@ -30,6 +31,9 @@ or once encoded, is still rejected: 1024 is the longest label
 \code{\link[=puny_decode]{puny_decode()}} accepts.
 }
 \details{
+An ASCII label comes back as given, also one that is an \verb{xn--} label already;
+capitals make no difference there (\code{XN--P1AI}).
+
 With \code{strict = TRUE} every result decodes again. With \code{strict = FALSE} it
 does too, except where the input holds ASCII other than letters, digits,
 hyphens, underscores and dots: \code{\link[=puny_decode]{puny_decode()}} gives \code{NA} for an encoded
@@ -42,6 +46,24 @@ case folding, or Bidi/Joiner validation. To map a host name to its
 canonical comparison form under a UTS #46 profile (the IDNA surface of this
 package), use \code{\link[=host_normalize]{host_normalize()}}.
 }
+\section{What \code{strict = FALSE} lets through}{
+
+\code{strict = FALSE} does more than give \code{NA} where \code{strict = TRUE} stops with an
+error. It also drops these rules:
+\itemize{
+\item ASCII characters must be letters, digits or hyphens;
+\item a label must not start or end with a hyphen, nor decode to one that does;
+\item an \verb{xn--} label must be what its decoded form encodes to.
+}
+
+So \code{"-x.test"}, \code{"a b.test"} and a name with a line break come back
+unchanged. An empty label, ill-formed UTF-8, an \verb{xn--} label that doesn't
+decode, a label over 1024 octets and text that looks like a URL still give
+\code{NA}. Where the result goes into a command or a URL, convert
+\code{x[validate_domain(x)$valid]}, or use \code{\link[=host_normalize]{host_normalize()}}, which gives \code{NA}
+for every name that breaks a rule.
+}
+
 \examples{
 # Basic encoding
 puny_encode("caf\u00E9.com")
