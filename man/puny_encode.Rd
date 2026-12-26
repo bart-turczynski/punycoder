@@ -55,7 +55,8 @@ package), use \code{\link[=host_normalize]{host_normalize()}}.
 
 \code{strict = FALSE} does more than give \code{NA} where \code{strict = TRUE} stops with an
 error. It also drops two rules: ASCII characters must be letters, digits or
-hyphens, and a label must not start or end with a hyphen.
+hyphens, and a label must not start or end with a hyphen, nor decode to one
+that does.
 
 So \code{"-x.test"}, \code{"a b.test"} and a name with a line break come back
 unchanged. An empty label, ill-formed UTF-8, an \verb{xn--} label that doesn't

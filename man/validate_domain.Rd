@@ -32,8 +32,8 @@ valid domains). Missing input uses \code{"domain_na"}.}
 \description{
 Checks each name, in Unicode or in ASCII form, for what a host name needs: no
 empty label, no ASCII characters but letters, digits and hyphens, no hyphen
-at the start or end of a label, well-formed UTF-8, \verb{xn--} labels that decode,
-and the DNS length limits.
+at the start or end of a label or of what an \verb{xn--} label decodes to,
+well-formed UTF-8, \verb{xn--} labels that decode, and the DNS length limits.
 }
 \details{
 This is \strong{not an IDNA check.} Any non-ASCII character in well-formed UTF-8
@@ -41,10 +41,6 @@ is accepted. A zero-width space or a fullwidth slash is valid here, and an
 ideographic full stop (U+3002) doesn't end a label. Use
 \code{!is.na(host_normalize(x))} for the check of UTS #46. Neither of the two
 looks for letters that look alike.
-
-The hyphen rule is for a label as it is given. \code{"xn----bga"} is valid,
-although it stands for \code{"-\\u00E9"}, which isn't; \code{\link[=host_normalize]{host_normalize()}} refuses
-both.
 
 Input that looks like a URL (\code{"https://example.com/"},
 \code{"user@example.com"}, \code{"example.com:80"}) is invalid whatever

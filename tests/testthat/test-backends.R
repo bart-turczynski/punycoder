@@ -91,7 +91,9 @@ parity_reject_domains <- c(
   ".com",
   "-bad-.com",
   "exa mple.com",
-  "xn--zzz999.com"
+  "xn--zzz999.com",
+  "xn----bga.com", # decodes to a leading hyphen (#34)
+  "xn--a--eka.com" # and to a trailing one
 )
 
 # --- Backend metadata -----------------------------------------------------

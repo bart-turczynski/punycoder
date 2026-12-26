@@ -40,18 +40,99 @@ size_t count_codepoints(const std::string& utf8, size_t end) {
     ));
 }
 
+// Whether a label starts or ends with a hyphen, which no label may, in either of
+// its forms (RFC 5891 section 4.2.3.1).
+template <class Label>
+bool has_outer_hyphen(const Label& label) {
+    return label.front() == '-' || label.back() == '-';
+}
+
+// A refused name costs about 100 times an accepted one, nearly all of it the
+// exception on its way out, and every function it has to pass through adds to
+// that (#18). So this file throws where it refuses, not through throw_error(),
+// and `purpose` is a template argument here and in the functions below: each of
+// them then has one caller and is inlined into encode_domain(), decode_domain()
+// or check_domain().
+
+// Checks the characters of a label as it is given. Returns whether it is ASCII.
+template <Purpose purpose>
+bool check_characters(const std::string& label, bool strict) {
+    bool is_ascii = true;
+    for (unsigned char c : label) {
+        if (c >= 0x80) {
+            is_ascii = false;
+        } else if (strict && !is_valid_ascii_domain_char(c)) {
+            throw PunycoderError(ErrorCode::ascii_domain_characters);
+        }
+    }
+    return is_ascii;
+}
+
+// append_label() for an A-label. What it decodes to must pass under `strict`
+// too, so that a name gets one answer in both of its spellings.
+template <Purpose purpose>
+void append_alabel(
+    const std::string& label,
+    const LabelRules& rules,
+    bool strict,
+    std::string& out
+) {
+    const Decoded decoded = read_alabel(label, rules);
+    if (!decoded.ok) {
+        throw PunycoderError(decoded.error, decoded.detail);
+    }
+    // Non-strict callers keep the lenient best-effort decode. RFC 5891 section
+    // 5.3 asks for this check. No label is known that fails it here: a payload
+    // decodes to a label of its own unless only its case differs, and one
+    // without a non-ASCII character ends in a hyphen, which is refused before.
+    if (strict && !is_canonical_alabel(label, decoded.value, rules)) {
+        throw PunycoderError(ErrorCode::invalid_punycode_label);  // # nocov
+    }
+    // The other checks need no repeat: its ASCII characters are those of
+    // `label`, and the length that counts is that of the A-label.
+    if (strict && has_outer_hyphen(decoded.value)) {
+        throw PunycoderError(ErrorCode::domain_label_hyphen);
+    }
+    if (purpose == Purpose::decode) {
+        out += codepoints_to_utf8(decoded.value);
+    } else {
+        out += label;
+    }
+}
+
+// append_label() for a label with a non-ASCII character.
+template <Purpose purpose>
+void append_ulabel(
+    const std::string& label,
+    LabelRules rules,
+    bool dns_limits,
+    std::string& out
+) {
+    // Refuses ill-formed UTF-8, so it runs even where the label is not encoded.
+    const std::vector<uint32_t> ulabel = utf8_to_codepoints(label);
+    if (purpose != Purpose::encode && !dns_limits) {
+        out += label;
+        return;
+    }
+
+    if (dns_limits) {
+        rules.max_length = kMaxDnsLabelLength;
+    }
+    const Encoded encoded = write_alabel(ulabel, rules);
+    if (!encoded.ok) {
+        // Too long is the only way to fail for a label the cap in append_label()
+        // let in.
+        throw PunycoderError(dns_limits ? ErrorCode::encoded_label_too_long
+                                        : encoded.error, encoded.detail);
+    }
+    out += encoded.value;
+}
+
 // The one path for a label: checks it, then appends to `out` what it becomes.
 // That is its A-label for `encode`, its U-label for `decode` and, for `check`,
 // the form DNS carries, so that the length of `out` is the length DNS counts.
 // `decode` appends a non-ASCII label as given, and so does `check` without
 // `strict`, which counts nothing.
-//
-// A refused name costs about 100 times an accepted one, nearly all of it the
-// exception on its way out, and every function it has to pass through adds to
-// that (#18). So this file throws where it refuses, not through throw_error(),
-// and `purpose` is a template argument here and in read_domain(): each of them
-// then has one caller and is inlined into encode_domain(), decode_domain() or
-// check_domain().
 template <Purpose purpose>
 void append_label(
     const std::string& label,
@@ -69,70 +150,26 @@ void append_label(
         throw PunycoderError(ErrorCode::label_length_limit);
     }
 
-    // The label as given: "xn----bga" passes, although it stands for a label
-    // that starts with a hyphen. The help says so (#34).
-    if (strict && (label.front() == '-' || label.back() == '-')) {
+    if (strict && has_outer_hyphen(label)) {
         // Behaviorally covered (see test-validators.R), but the coverage tool
         // does not credit this throw.
         throw PunycoderError(ErrorCode::domain_label_hyphen);  // # nocov
     }
 
-    bool is_ascii = true;
-    for (unsigned char c : label) {
-        if (c >= 0x80) {
-            is_ascii = false;
-        } else if (strict && !is_valid_ascii_domain_char(c)) {
-            throw PunycoderError(ErrorCode::ascii_domain_characters);
-        }
-    }
-
     const bool dns_limits = strict && purpose == Purpose::check;
-    LabelRules rules{backend, kMaxLabelLength, false};
-    if (is_ascii) {
-        if (dns_limits && label.size() > kMaxDnsLabelLength) {
-            throw PunycoderError(ErrorCode::domain_label_too_long);
-        }
-        if (!starts_with_xn_prefix(label)) {
-            out += label;
-            return;
-        }
-        const Decoded decoded = read_alabel(label, rules);
-        if (!decoded.ok) {
-            throw PunycoderError(decoded.error, decoded.detail);
-        }
-        // Non-strict callers keep the lenient best-effort decode. RFC 5891
-        // section 5.3 asks for this check. No label is known that fails it here:
-        // a payload decodes to a label of its own unless only its case differs,
-        // and one without a non-ASCII character ends in a hyphen, which is
-        // refused above.
-        if (strict && !is_canonical_alabel(label, decoded.value, rules)) {
-            throw PunycoderError(ErrorCode::invalid_punycode_label);  // # nocov
-        }
-        if (purpose == Purpose::decode) {
-            out += codepoints_to_utf8(decoded.value);
-        } else {
-            out += label;
-        }
+    const LabelRules rules{backend, kMaxLabelLength, false};
+    if (!check_characters<purpose>(label, strict)) {
+        append_ulabel<purpose>(label, rules, dns_limits, out);
         return;
     }
-
-    // Refuses ill-formed UTF-8, so it runs even where the label is not encoded.
-    const std::vector<uint32_t> ulabel = utf8_to_codepoints(label);
-    if (purpose != Purpose::encode && !dns_limits) {
+    if (dns_limits && label.size() > kMaxDnsLabelLength) {
+        throw PunycoderError(ErrorCode::domain_label_too_long);
+    }
+    if (starts_with_xn_prefix(label)) {
+        append_alabel<purpose>(label, rules, strict, out);
+    } else {
         out += label;
-        return;
     }
-
-    if (dns_limits) {
-        rules.max_length = kMaxDnsLabelLength;
-    }
-    const Encoded encoded = write_alabel(ulabel, rules);
-    if (!encoded.ok) {
-        // Too long is the only way to fail for a label the cap above let in.
-        throw PunycoderError(dns_limits ? ErrorCode::encoded_label_too_long
-                                        : encoded.error, encoded.detail);
-    }
-    out += encoded.value;
 }
 
 bool looks_like_url_input(const std::string& input) {

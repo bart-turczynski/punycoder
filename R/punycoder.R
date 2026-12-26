@@ -31,7 +31,8 @@
 #' @section What `strict = FALSE` lets through:
 #' `strict = FALSE` does more than give `NA` where `strict = TRUE` stops with an
 #' error. It also drops two rules: ASCII characters must be letters, digits or
-#' hyphens, and a label must not start or end with a hyphen.
+#' hyphens, and a label must not start or end with a hyphen, nor decode to one
+#' that does.
 #'
 #' So `"-x.test"`, `"a b.test"` and a name with a line break come back
 #' unchanged. An empty label, ill-formed UTF-8, an `xn--` label that doesn't
@@ -83,9 +84,8 @@ puny_encode <- function(x, strict = getOption("punycoder.strict", TRUE)) {
 #'
 #' The result is for display. It can hold any non-ASCII character, a fullwidth
 #' slash or a line separator, say, also where [validate_domain()] calls the name
-#' valid. [puny_encode()] takes the result back, except for two kinds of labels:
-#' one of more than 1024 bytes in UTF-8 and, under `strict = TRUE`, one with a
-#' hyphen at its start or end, such as `"-\u00E9"` from `"xn----bga"`.
+#' valid. With `strict = TRUE` and labels of at most 63 octets, as in DNS,
+#' [puny_encode()] turns the result back into the same name, capitals aside.
 #'
 #' Like [puny_encode()], this is a **low-level ASCII-Compatible Encoding
 #' helper, not an IDNA normalization API**: it does not apply UTS #46 mapping

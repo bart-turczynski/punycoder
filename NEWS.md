@@ -20,6 +20,8 @@
 
 * `validate_domain(strict = TRUE)` counts the DNS limits, 63 octets per label and 253 per name, on the full `xn--` form: some non-ASCII names become invalid, some long ones valid (RFC 1035 §2.3.4).
 
+* With `strict = TRUE`, `puny_encode()`, `puny_decode()` and `validate_domain()` refuse an `xn--` label that decodes to one starting or ending with a hyphen, such as `xn----bga` (RFC 5891 §4.2.3.1).
+
 * `puny_encode()`, `puny_decode()` and `validate_domain()` refuse any name with a `:` as a URL, so remove a port first. With `strict = FALSE`, 1.3.0 accepted `bücher.example:80` and IPv6 addresses.
 
 * `validate_domain()` reports URL-shaped input as `looks_like_url`. With `strict = FALSE` such input could pass; with `strict = TRUE` it had another code, mostly `ascii_domain_characters`.

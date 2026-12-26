@@ -885,6 +885,7 @@ state:
 | `LabelRules::max_length` | 63 with `verify_dns_length`; else 1024, or 16384 with `cap_label_length = FALSE` (ADR-019) | 1024; 63 for what strict `validate_domain()` encodes |
 | `LabelRules::any_ascii`: ASCII beyond letters, digits, `-` and `_` | with `use_std3 = FALSE` | never |
 | calls `is_canonical_alabel()` | always | with `strict` only |
+| refuses a decoded label with a hyphen at its start or end (#34) | with `check_hyphens`, one of the rules for every label | with `strict`, as in a label given in Unicode |
 
 **Consequences.** A new rule for `xn--` labels goes into that file and reaches
 both halves; a new difference between them needs an option and a row here. No
