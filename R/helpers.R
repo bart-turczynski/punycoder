@@ -43,6 +43,11 @@
 #' The order of the checks is part of the contract: a call with several bad
 #' flags reports the first, a combination is checked once each flag is valid,
 #' and the version comes last.
+#'
+#' The values come out plain. `opts["use_std3"]` carries a name and a matrix has
+#' dimensions; `data.frame()` in `normalization_profile_info()` would take row
+#' and column names from them (#39). `.subset2()` is `[[` without methods, so a
+#' class of the value's own has no say.
 #' @param check_hyphens,use_std3,verify_dns_length,cap_label_length As given to
 #'   `host_normalize()`
 #' @param unicode_version As given to `host_normalize()`
@@ -62,11 +67,11 @@
          call. = FALSE)
   }
   list(
-    check_hyphens = check_hyphens,
-    use_std3 = use_std3,
-    verify_dns_length = verify_dns_length,
-    cap_label_length = cap_label_length,
-    unicode_version = .resolve_unicode_version(unicode_version)
+    check_hyphens = .subset2(check_hyphens, 1L),
+    use_std3 = .subset2(use_std3, 1L),
+    verify_dns_length = .subset2(verify_dns_length, 1L),
+    cap_label_length = .subset2(cap_label_length, 1L),
+    unicode_version = .subset2(.resolve_unicode_version(unicode_version), 1L)
   )
 }
 

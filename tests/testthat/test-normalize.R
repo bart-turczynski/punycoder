@@ -669,6 +669,19 @@ test_that("use_std3 = FALSE keeps non-LDH ASCII in an xn-- basic part", {
   expect_identical(host_normalize(alabel, use_std3 = FALSE), alabel)
 })
 
+test_that("use_std3 = FALSE lets a compatibility character become URL syntax", {
+  # UTS #46 leaves ASCII to the caller here, and the help warns (#35): put into
+  # a URL, the first result names evil.test. The default refuses all of them.
+  x <- c("evil.test\uff0f.good.test", "user\uff20evil.test",
+         "evil.test\uff1a80", "a\u2100b.test", "a\u3000b.test")
+  expect_identical(
+    host_normalize(x, use_std3 = FALSE),
+    c("evil.test/.good.test", "user@evil.test", "evil.test:80",
+      "aa/cb.test", "a b.test")
+  )
+  expect_identical(host_normalize(x), rep(NA_character_, length(x)))
+})
+
 test_that("host_normalize is vectorized and preserves names", {
   x <- c(a = "Example.COM", b = NA, c = "a_b.com")
   out <- host_normalize(x)
@@ -846,6 +859,28 @@ test_that("normalization_profile_info validates its flag arguments", {
     normalization_profile_info(verify_dns_length = 1L),
     "verify_dns_length must be"
   )
+})
+
+test_that("a setting that carries a name or dimensions counts as a plain one", {
+  # opts["use_std3"], say: its name would become the row's or a column's (#39).
+  carry <- list(
+    function(x, name) stats::setNames(x, name),
+    function(x, name) matrix(x, 1L, 1L, dimnames = list("row", name))
+  )
+  for (f in carry) {
+    expect_identical(
+      normalization_profile_info(
+        check_hyphens = f(FALSE, "x"), use_std3 = f(FALSE, "check_joiners"),
+        verify_dns_length = f(FALSE, "y"), unicode_version = f("16.0.0", "z"),
+        cap_label_length = f(FALSE, "profile")
+      ),
+      normalization_profile_info(FALSE, FALSE, FALSE, "16.0.0", FALSE)
+    )
+    expect_identical(
+      host_normalize(c("a_b.com", "-a.com"), use_std3 = f(FALSE, "x")),
+      c("a_b.com", NA)
+    )
+  }
 })
 
 # --- Unicode table fast paths (PUNY-zgaqusnu) -------------------------------
