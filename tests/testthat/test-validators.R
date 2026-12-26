@@ -204,6 +204,48 @@ test_that("print method formats large counts with thousands separators", {
   expect_true(any(grepl("... and 1,490 more.", output, fixed = TRUE)))
 })
 
+test_that("print method shows control characters escaped and cuts long names", {
+  # Printed as it was, the first name looked like a valid domain of its own, and
+  # the second cleared the screen (#43).
+  x <- c("a.test\nValid:  TRUE\n\nDomain: b.test", "a\033[2J.test",
+         strrep("a", 254), strrep("b", 253), NA)
+  output <- capture.output(print(validate_domain(x)))
+  expect_identical(
+    grep("^Domain", output, value = TRUE),
+    paste("Domain:", c(
+      "a.test\\nValid:  TRUE\\n\\nDomain: b.test", "a\\033[2J.test",
+      paste(strrep("a", 253), "... [cut]"), strrep("b", 253), "<NA>"
+    ), "")
+  )
+  expect_identical(sum(startsWith(output, "Valid:")), 5L)
+})
+
+test_that("counts print without a warning where the decimal mark is a comma", {
+  old <- options(OutDec = ",")
+  on.exit(options(old))
+  result <- validate_domain(c("a.test", "-b.test"))
+  expect_no_warning(output <- capture.output(print(result)))
+  expect_true("2 domains: 1 valid, 1 invalid (strict = TRUE)" %in% output)
+  expect_no_warning(output <- capture.output(print(summary(result))))
+  expect_true("2 domains: 1 valid, 1 invalid" %in% output)
+})
+
+test_that("a part of a summary prints as a plain data frame", {
+  aggregate <- summary(validate_domain(c("a.test", "-b.test", "-c.test",
+                                         "c..test")))
+  # The first three drop the counts, the others keep those of the whole (#43).
+  for (part in list(subset(aggregate, n > 1), aggregate["error_code"],
+                    aggregate["n"], aggregate[aggregate$n > 1, ],
+                    head(aggregate, 0L), rbind(aggregate, aggregate))) {
+    expect_no_warning(output <- capture.output(returned <- print(part)))
+    expect_identical(returned, part)
+    expect_identical(output, capture.output(print(as.data.frame(part))))
+  }
+  # The same rows in another order are still the whole.
+  output <- capture.output(print(aggregate[2:1, ]))
+  expect_true("4 domains: 1 valid, 3 invalid" %in% output)
+})
+
 test_that("summary() aggregates error codes in descending order", {
   result <- validate_domain(c(
     "example.com", "-bad.com", "-worse.com", "bad_label.com"
@@ -359,11 +401,27 @@ test_that("validate_domain reports a decode error for malformed A-labels", {
     expect_true(res$error_codes[[1]] %in% decode_error_codes)
   }
 
-  check_rejected("xn--CAF-DMA")                          # non-canonical A-label
   check_rejected(paste0("xn--", strrep("z", 40)))        # out-of-range decode
   check_rejected("xn--a*b", strict = FALSE)              # invalid digit
   check_rejected(paste0("xn--", strrep("9", 20)), strict = FALSE) # overflow
   check_rejected(paste0("xn--", strrep("z", 30)), strict = FALSE) # out of range
+})
+
+test_that("the characters of a non-ASCII label are not checked", {
+  # validate_domain() is no IDNA check, and its help says so (#36). Zero-width
+  # space, right-to-left override, fullwidth slash, U+FFFD, a leading accent,
+  # private use, a prefix before a non-ASCII letter, an ideographic full stop.
+  x <- c("\u200b.test", "a\u202eb.test", "a\uff0fb.test", "\ufffd.test",
+         "\u0301a.test", "\ue000.test", "xn--\u00fc", "\u4f8b\u3002test")
+  expect_identical(validate_domain(x)$valid, rep(TRUE, 8L))
+  expect_identical(host_normalize(x), c(rep(NA, 7L), "xn--fsq.test"))
+})
+
+test_that("an A-label in capitals is as valid as in lowercase", {
+  # RFC 5891 section 3.1: A-labels are compared as case-insensitive ASCII (#33).
+  x <- c("xn--p1ai", "XN--P1AI", "Xn--p1AI", "XN--BCHER-KVA.EXAMPLE")
+  expect_identical(validate_domain(x)$valid, rep(TRUE, 4L))
+  expect_identical(validate_domain(x, strict = FALSE)$valid, rep(TRUE, 4L))
 })
 
 test_that("domain at 253-char boundary", {

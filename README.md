@@ -32,7 +32,7 @@ The `punycoder` package provides fast, standards-based conversion between Unicod
 - a **low-level Punycode codec** — `puny_encode()` / `puny_decode()` — the raw RFC 3492 transform with `xn--` A-label framing (RFC 5890/5891) and letter-digit-hyphen checks, **not** an IDNA normalization API (no Unicode NFC, UTS \#46 mapping, or case folding);
 - an **IDNA/UTS-46 host-normalization surface** — `host_normalize()` — mapping a host name to its canonical lowercase ASCII comparison form under a pinned UTS \#46 non-transitional profile.
 
-`host_normalize()` is a **UTS \#46 profile, not IDNA2008 conformance** — UTS \#46 is compatibility processing and deliberately accepts labels IDNA2008 would reject (e.g. `☕.example` → `xn--53h.example`). See `?host_normalize` and `normalization_profile_info()` for the normative profile and full standards references (RFC 3492/5890/5891/5892/5893, UTS \#46, UAX \#15/#44, STD 3, RFC 8753).
+`host_normalize()` is a **UTS \#46 profile, not IDNA2008 conformance** — UTS \#46 is compatibility processing and deliberately accepts labels IDNA2008 would reject (e.g. `☕.example` → `xn--53h.example`). See `?host_normalize` for the profile and the standards behind it, and `normalization_profile_info()` for its machine-readable identity.
 
 Normalization runs against vendored Unicode data, and a build ships a *set* of Unicode versions with one pinned as the default (currently 18.0.0, with 17.0.0 and 16.0.0 also shipped). `unicode_versions()` reports what the installed build carries, and `host_normalize(x, unicode_version = "16.0.0")` selects another one for a single call — which `normalization_profile_info()` reflects by appending `+unicode-<version>` to the reported profile token.
 
@@ -69,7 +69,8 @@ remotes::install_gitlab("bart-turczynski/punycoder")
 in. A binary install needs nothing else. A source install needs a C++ compiler,
 which the standard R build tools for each platform provide. `libidn2` 2.3.5 or
 later and `pkg-config` are optional: `configure` uses them for a native backend
-when it finds both.
+when it finds both and a test program builds with them. Windows builds always use
+the built-in C++ backend.
 
 ### Optional native backend (`libidn2`)
 
@@ -93,6 +94,9 @@ Verify the library is visible before installing `punycoder` from source:
 ``` r
 system("pkg-config --modversion libidn2")
 ```
+
+It must print 2.3.5 or later. With an older one, as in Ubuntu 22.04 and
+Debian 12, `punycoder` uses its built-in backend.
 
 Then install/reinstall `punycoder`:
 
@@ -189,7 +193,7 @@ Rscript -e 'cat(punycoder::puny_encode(commandArgs(TRUE)), sep = "\n")' 'bad..do
 #> Execution halted
 ```
 
-Pass `strict = FALSE` to get the per-element `NA` behavior instead, so one bad
+Pass `strict = FALSE` to get `NA` for a name that can’t be converted, so one bad
 host does not take down a batch:
 
 ``` sh
@@ -197,6 +201,11 @@ Rscript -e 'cat(punycoder::puny_encode(commandArgs(TRUE), strict = FALSE), sep =
 #> xn--mnchen-3ya.de
 #> NA
 ```
+
+`strict = FALSE` also applies fewer rules: `-x.test`, `a b.test` and a name with
+a line break come back unchanged. For names you don’t trust, and before you hand
+a result to another command, use `host_normalize()`, which gives `NA` for each of
+them.
 
 Since `NA` is printed, not swallowed, drop it before piping to a resolver —
 otherwise `dig` dutifully looks up a host named `NA`:
@@ -210,14 +219,14 @@ Rscript -e 'h <- punycoder::host_normalize(commandArgs(TRUE)); cat(h[!is.na(h)],
 
 - **Reliable Encoding/Decoding**: RFC 3492 compliant punycode conversion
 - **High Performance**: Vectorized operations for processing large datasets
-- **Comprehensive Validation**: Robust error handling with informative messages
+- **Validation**: Checks the form of a name and says which rule it breaks. `validate_domain()` doesn’t check which non-ASCII characters a name holds; `host_normalize()` does
 - **Flexible Backend**: Automatically uses `libidn2` when available, with a built-in fallback backend
 
 ## Use Cases
 
 ### Data Analysis
 
-Clean and standardize URL datasets:
+Check and standardize host name datasets:
 
 ``` r
 # Identify international domains
@@ -225,6 +234,9 @@ is_idn(c("café.com", "example.com", "москва.рф"))
 
 # Validate domain names
 validate_domain(c("valid.com", "invalid..domain"))
+
+# One form for each host, NA for what is none
+host_normalize(c("Café.com", "xn--caf-dma.com", "invalid..domain"))
 ```
 
 ## Non-goals
@@ -256,7 +268,7 @@ These opinions belong in higher layers that consume punycoder’s host functions
 
 `punycoder` descends from the libidn-based
 [`hrbrmstr/punycode`](https://github.com/hrbrmstr/punycode) and follows
-IDNA2008 / UTS \#46 rather than IDNA2003. The
+UTS \#46 rather than IDNA2003. The
 [Prior art and comparison](https://bart-turczynski.gitlab.io/punycoder/articles/comparison.html)
 article compares it with
 Punycode libraries in other ecosystems and with the comparable R packages, on

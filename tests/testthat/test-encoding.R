@@ -148,18 +148,22 @@ test_that("strict defaults follow global punycoder.strict option", {
 })
 
 test_that("punycode handles uppercase and trailing dots", {
-  # The xn-- prefix is matched case-insensitively, so an uppercase prefix on
-  # an otherwise canonical A-label still decodes in strict mode.
-  expect_identical(puny_decode("XN--caf-dma.com", strict = TRUE), "café.com")
-
-  # An uppercase *payload* is a non-canonical A-label (RFC 5891 canonical
-  # form): strict decode rejects it because it does not round-trip, while
-  # non-strict decode stays lenient and best-effort.
-  expect_error(
-    puny_decode("XN--CAF-DMA.COM", strict = TRUE),
-    "Error decoding domain"
+  # Capitals are no difference in an A-label (RFC 5891 section 3.1, #33): IANA's
+  # list of top-level domains is in capitals. The ASCII characters of the label
+  # keep the case they came in, as those of any other label do.
+  expect_identical(
+    puny_decode(c("XN--caf-dma.com", "XN--CAF-DMA.COM", "xn--caf-dMA.com")),
+    c("caf\u00E9.com", "CAF\u00E9.COM", "caf\u00E9.com")
   )
-  expect_identical(puny_decode("XN--CAF-DMA.COM", strict = FALSE), "CAFé.COM")
+  expect_identical(
+    puny_decode(c("XN--P1AI", "Xn--P1aI")), rep("\u0440\u0444", 2L)
+  )
+  # Given as an A-label already, so it comes back as given, like EXAMPLE.COM.
+  expect_identical(
+    puny_encode(c("XN--P1AI", "EXAMPLE.COM")), c("XN--P1AI", "EXAMPLE.COM")
+  )
+  expect_identical(host_normalize("XN--P1AI"), "xn--p1ai")
+
   expect_identical(puny_encode("caf\u00E9.com."), "xn--caf-dma.com.")
   expect_identical(puny_decode("xn--caf-dma.com."), "caf\u00E9.com.")
 
@@ -179,15 +183,51 @@ test_that("strict decode enforces canonical A-label round-trip", {
     puny_decode("xn--80adxhks.xn--p1ai", strict = TRUE), "москва.рф"
   )
 
-  # A non-canonical encoding (uppercase digit in the payload) decodes to the
-  # same Unicode but does not re-encode to itself, so strict mode rejects it.
-  expect_error(
-    puny_decode("xn--caf-dMA.com", strict = TRUE),
-    "Error decoding domain"
-  )
+  # "xn--a-" has a delimiter and no digits, so it stands for "a", which has no
+  # A-label. Every label of this kind ends in a hyphen, and is refused for that.
+  for (x in c("xn--a-.com", "XN--A-.COM")) {
+    expect_error(puny_decode(x, strict = TRUE), "Error decoding domain")
+    expect_error(puny_encode(x, strict = TRUE), "Error encoding domain")
+    expect_false(validate_domain(x)$valid)
+  }
 
-  # Non-strict mode keeps the lenient best-effort decode unchanged.
-  expect_identical(puny_decode("xn--caf-dMA.com", strict = FALSE), "café.com")
+  # Non-strict mode keeps the lenient best-effort decode.
+  expect_identical(puny_decode("xn--a-.com", strict = FALSE), "a.com")
+})
+
+test_that("a strict verdict is the same for both spellings of a label", {
+  # Every label of up to three of these characters. A label may not start or end
+  # with a hyphen in either form (RFC 5891 section 4.2.3.1, #34): "xn----bga" is
+  # "-" and U+00E9.
+  chars <- c("a", "-", "\u00E9", "\u4E2D")
+  labels <- unlist(lapply(1:3, function(n) {
+    do.call(paste0, expand.grid(rep(list(chars), n), stringsAsFactors = FALSE))
+  }))
+  unicode <- labels[is_idn(labels)]
+  encoded <- puny_encode(unicode, strict = FALSE)
+  expect_identical(puny_decode(encoded, strict = FALSE), unicode)
+
+  good <- !grepl("^-|-$", unicode)
+  expect_identical(sum(good), 44L)
+  expect_identical(validate_domain(unicode)$valid, good)
+  expect_identical(validate_domain(encoded)$valid, good)
+  expect_identical(
+    unlist(validate_domain(encoded)$error_codes),
+    rep("domain_label_hyphen", sum(!good))
+  )
+  # What strict decoding gives, strict encoding takes back. (Not from a label
+  # that decodes to more than 1024 bytes of UTF-8, which no DNS name has.)
+  expect_identical(puny_encode(puny_decode(encoded[good])), encoded[good])
+  for (x in encoded[!good]) {
+    expect_error(puny_decode(x), "start or end with hyphen")
+    expect_error(puny_encode(x), "start or end with hyphen")
+  }
+  # host_normalize() always had one answer, with and without its hyphen rule.
+  expect_identical(is.na(host_normalize(encoded)), !good)
+  expect_identical(
+    host_normalize(encoded, check_hyphens = FALSE),
+    host_normalize(unicode, check_hyphens = FALSE)
+  )
 })
 
 test_that("empty string edge cases", {

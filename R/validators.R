@@ -62,11 +62,18 @@ is_idn <- function(x) {
   .detect_valid_utf8(x, "[^\\x00-\\x7F]", perl = TRUE)
 }
 
-#' Comprehensive domain name validation
+#' Check the form of domain names
 #'
-#' Validates domain names according to RFC standards, checking for
-#' proper format, length restrictions, and character requirements.
-#' Supports both Unicode and ASCII domain names.
+#' Checks each name, in Unicode or in ASCII form, for what a host name needs: no
+#' empty label, no ASCII characters but letters, digits and hyphens, no hyphen
+#' at the start or end of a label or of what an `xn--` label decodes to,
+#' well-formed UTF-8, `xn--` labels that decode, and the DNS length limits.
+#'
+#' This is **not an IDNA check.** Any non-ASCII character in well-formed UTF-8
+#' is accepted. A zero-width space or a fullwidth slash is valid here, and an
+#' ideographic full stop (U+3002) doesn't end a label. Use
+#' `!is.na(host_normalize(x))` for the check of UTS #46. Neither of the two
+#' looks for letters that look alike.
 #'
 #' Input that looks like a URL (\code{"https://example.com/"},
 #' \code{"user@example.com"}, \code{"example.com:80"}) is invalid whatever
@@ -76,10 +83,12 @@ is_idn <- function(x) {
 #' or \code{:} counts, so an IPv6 address is reported this way too.
 #'
 #' @param x Character vector of domain names to validate
-#' @param strict Logical; whether to apply strict validation. Defaults to
-#'   `getOption("punycoder.strict", TRUE)`. Strict validation checks the DNS
-#'   length limits, 63 octets per label and 253 per name without the root dot,
-#'   on the encoded (`xn--`) form. `strict = FALSE` does not check them.
+#' @param strict Logical. `TRUE`, the default, applies every rule above. The DNS
+#'   length limits are 63 octets per label and 253 per name without the root
+#'   dot, on the encoded (`xn--`) form. `FALSE` drops them and the rules on
+#'   ASCII characters and hyphens; a label may then have 1024 octets as given,
+#'   and [puny_encode()] can still refuse a valid name whose `xn--` form is
+#'   longer than that. The option `punycoder.strict` changes the default.
 #' @return An object of class \code{"punycoder_validation"} (a named list)
 #'   with components:
 #'   \describe{
@@ -100,7 +109,7 @@ is_idn <- function(x) {
 #' @export
 validate_domain <- function(x, strict = getOption("punycoder.strict", TRUE)) {
   .assert_character(x)
-  .assert_flag(strict, "strict")
+  .assert_strict(strict)
 
   text <- .as_utf8(x)
   result <- validate_domain_cpp(text, strict)

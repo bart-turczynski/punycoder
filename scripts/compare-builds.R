@@ -89,6 +89,8 @@ make_inputs <- function() {
   set.seed(20261225)
   helper <- file.path(dirname(script_path()), "..", "tests", "testthat")
   corpus <- new.env()
+  # The helper finds its files with this function of testthat.
+  corpus$test_path <- function(...) file.path(helper, ...)
   sys.source(file.path(helper, "helper-idna.R"), corpus)
   corpus <- unlist(lapply(unicode_versions(), corpus$idna_v2_corpus))
 

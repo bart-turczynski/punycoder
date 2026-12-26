@@ -1,4 +1,5 @@
-# Parser for the official UTS #46 corpus (inst/testdata/IdnaTestV2-<ver>.txt).
+# Parser for the official UTS #46 corpus, vendored per shipped version as
+# fixtures/IdnaTestV2-<version>.txt.xz by data-raw/fetch_idna_fixtures.R.
 # Format reference: the file header (Columns c1..c7, status-code legend).
 # Kept in a helper so the conformance test reads as assertions, not parsing.
 
@@ -6,8 +7,7 @@
 # against the expectations published WITH it (PUNY-qfautzhz). The filename holds
 # the version exactly as unicode_versions() returns it.
 idna_fixture_path <- function(version) {
-  system.file("testdata", sprintf("IdnaTestV2-%s.txt", version),
-              package = "punycoder")
+  test_path("fixtures", sprintf("IdnaTestV2-%s.txt.xz", version))
 }
 
 # Unescape \uXXXX and \x{H+} to the actual character, positionally (so a
@@ -105,7 +105,7 @@ idna_load_v2 <- function(path) {
 idna_corpus <- function(version) {
   if (is.null(.idna_corpora[[version]])) {
     path <- idna_fixture_path(version)
-    if (!nzchar(path)) stop("no IdnaTestV2 corpus for Unicode ", version)
+    if (!file.exists(path)) stop("no IdnaTestV2 corpus for Unicode ", version)
     head <- readLines(path, n = 20L, encoding = "UTF-8")
     stopifnot(paste("# Version:", version) %in% head)
     .idna_corpora[[version]] <- idna_load_v2(path)

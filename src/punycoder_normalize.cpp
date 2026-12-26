@@ -46,15 +46,6 @@ LabelRules label_rules(const NormalizeOptions& opts) {
             !opts.use_std3};
 }
 
-// One label resolved to its U-label code points. A-labels are Punycode-decoded
-// up front so CheckBidi (a whole-domain property) can see every label's
-// characters before any label is validated.
-struct LabelWork {
-    std::vector<uint32_t> cps;  // U-label code points
-    bool from_alabel = false;   // label carried the xn-- ACE prefix
-    std::string alabel;         // canonical A-label text (only if from_alabel)
-};
-
 HostNormalizeResult invalid() { return {false, std::string()}; }
 
 // True for a label that begins with the lowercase ACE prefix. Mapping has
@@ -62,29 +53,6 @@ HostNormalizeResult invalid() { return {false, std::string()}; }
 bool has_ace_prefix(const std::vector<uint32_t>& label) {
     return label.size() >= 4 && label[0] == 'x' && label[1] == 'n' &&
            label[2] == kHyphen && label[3] == kHyphen;
-}
-
-// Resolve one split label (already mapped + NFC) to its U-label form. Decodes
-// xn-- labels; returns false when one does not decode. An empty label
-// resolves to an empty U-label: whether it is allowed is VerifyDnsLength's call
-// (UTS #46 section 4.2 step 4), made once the labels are encoded. With
-// UseSTD3ASCIIRules off, the xn-- basic part may hold any ASCII that survived
-// mapping, as a U-label may. Mapping is the only ASCII filter on that path
-// (validate_label checks LDH only when use_std3 is on); the decoded label still
-// faces the remaining criteria and is_canonical_alabel().
-bool resolve_label(const std::vector<uint32_t>& piece, const LabelRules& rules,
-                   LabelWork& work) {
-    if (!has_ace_prefix(piece)) {
-        work.cps = piece;
-        work.from_alabel = false;
-        return true;
-    }
-
-    work.from_alabel = true;
-    work.alabel = codepoints_to_utf8(piece);  // ASCII, or it does not decode
-    Decoded decoded = read_alabel(work.alabel, rules);
-    work.cps = std::move(decoded.value);
-    return decoded.ok;
 }
 
 using ucd::BidiClass;
@@ -99,15 +67,11 @@ BidiClass bidi_class_in(uint32_t cp, const UnicodeVersion& version) {
     return ucd::bidi_class(cp);
 }
 
-// UTS-46 mapping (contract step 3a). Returns false if any
-// code point is disallowed under the profile. With UseSTD3ASCIIRules = true
-// the disallowed_std3_* statuses are treated as disallowed; non-LDH ASCII
-// that the table marks `valid` is rejected later by the per-label STD3
-// check. With use_std3 = false the table's
-// disallowed_std3_valid / disallowed_std3_mapped entries are instead treated
-// as valid / mapped (UTS #46 §5), so characters such as "_" survive mapping.
+// UTS-46 mapping (contract step 3a). Returns false if any code point is
+// disallowed. UseSTD3ASCIIRules has no part here: Unicode's table marks the
+// ASCII characters it forbids as valid, and check_characters() refuses them.
 bool map_codepoints(const std::vector<uint32_t>& in,
-                    std::vector<uint32_t>& out, bool use_std3) {
+                    std::vector<uint32_t>& out) {
     out.clear();
     out.reserve(in.size());
     for (uint32_t cp : in) {
@@ -123,19 +87,6 @@ bool map_codepoints(const std::vector<uint32_t>& in,
         case IdnaStatus::mapped:
             for (uint32_t i = 0; i < len; ++i) out.push_back(map[i]);
             break;
-        // # nocov start
-        // STD3 handling is behaviorally exercised by the use_std3 flag tests
-        // (test-normalize.R), but the coverage tool does not credit these
-        // switch arms with their early returns.
-        case IdnaStatus::disallowed_std3_valid:
-            if (use_std3) return false;
-            out.push_back(cp);
-            break;
-        case IdnaStatus::disallowed_std3_mapped:
-            if (use_std3) return false;
-            for (uint32_t i = 0; i < len; ++i) out.push_back(map[i]);
-            break;
-        // # nocov end
         case IdnaStatus::disallowed:
             return false;
         }
@@ -182,146 +133,93 @@ bool check_joiners(const std::vector<uint32_t>& label) {
     return true;
 }
 
-// CheckBidi (RFC 5893, "Bidi Rule"). Applied to a label only when the whole
-// domain is a Bidi domain (some label contains an R/AL/AN character).
-bool check_bidi(const std::vector<uint32_t>& label,
-                const UnicodeVersion& version) {
-    if (label.empty()) return false;
-
-    // Rule 1: the first character fixes the label direction.
-    const BidiClass first = bidi_class_in(label.front(), version);
-    bool rtl;
-    if (first == BidiClass::R || first == BidiClass::AL) {
-        rtl = true;
-    } else if (first == BidiClass::L) {
-        rtl = false;
-    } else {
-        return false;
-    }
-
-    bool has_en = false;
-    bool has_an = false;
-    BidiClass end = first;  // of the last character that is not NSM
-    for (uint32_t cp : label) {
-        const BidiClass c = bidi_class_in(cp, version);
-        if (rtl) {
-            // Rule 2: allowed characters in an RTL label.
-            switch (c) {
-            case BidiClass::R:
-            case BidiClass::AL:
-            case BidiClass::AN:
-            case BidiClass::EN:
-            case BidiClass::ES:
-            case BidiClass::CS:
-            case BidiClass::ET:
-            case BidiClass::ON:
-            case BidiClass::BN:
-            case BidiClass::NSM:
-                break;
-            default:
-                return false;
-            }
-            if (c == BidiClass::EN) has_en = true;
-            if (c == BidiClass::AN) has_an = true;
-        } else {
-            // Rule 5: allowed characters in an LTR label.
-            switch (c) {
-            case BidiClass::L:
-            case BidiClass::EN:
-            case BidiClass::ES:
-            case BidiClass::CS:
-            case BidiClass::ET:
-            case BidiClass::ON:
-            case BidiClass::BN:
-            case BidiClass::NSM:
-                break;
-            default:
-                return false;
-            }
-        }
-        if (c != BidiClass::NSM) end = c;
-    }
-
-    // Rule 4: an RTL label must not mix EN and AN.
-    if (rtl && has_en && has_an) return false;
-
-    // Rules 3 / 6: the last non-NSM character must be of the allowed ending
-    // type (trailing NSM characters are permitted).
-    if (rtl) {
-        return end == BidiClass::R || end == BidiClass::AL ||
-               end == BidiClass::EN || end == BidiClass::AN;
-    }
-    return end == BidiClass::L || end == BidiClass::EN;
+constexpr uint32_t bit(BidiClass c) {
+    return uint32_t{1} << static_cast<unsigned>(c);
 }
 
-// Validate one U-label against the profile (contract step 3d, UTS-46 §4.1
-// criteria 1-8; "Vn" below is criterion n, as in IdnaTestV2.txt's status
-// codes, and STD3 is part of criterion 7). `from_alabel` is true when the
-// label is the Punycode-decoded payload of an xn-- label, which additionally
-// requires every code point to have UTS-46 status valid/deviation (a mapped,
-// ignored, or disallowed code point means the A-label was non-canonical).
-// CheckBidi is whole-domain and is applied separately by the caller.
-bool validate_label(const std::vector<uint32_t>& label,
-                    bool from_alabel, const NormalizeOptions& opts) {
-    // finalize_label passes a plain empty label through before calling this,
-    // so only an xn-- label with an empty payload could arrive empty (P4).
-    if (label.empty()) return false;
+// The Bidi rule (RFC 5893 section 2) for one label: the class of its first
+// character, that of its last one that is not NSM, and the set of all of them.
+bool meets_bidi_rule(BidiClass first, BidiClass last, uint32_t seen) {
+    constexpr uint32_t either =
+        bit(BidiClass::EN) | bit(BidiClass::ES) | bit(BidiClass::CS) |
+        bit(BidiClass::ET) | bit(BidiClass::ON) | bit(BidiClass::BN) |
+        bit(BidiClass::NSM);
+    constexpr uint32_t rtl = bit(BidiClass::R) | bit(BidiClass::AL);
+    constexpr uint32_t numbers = bit(BidiClass::EN) | bit(BidiClass::AN);
 
-    // V7, as far as it depends on the version: the payload of an A-label has not
-    // been through step 3a, where every other label was asked this.
-    if (from_alabel && has_later_character(label, *opts.unicode_version)) {
-        return false;
+    // Rule 1: the first character fixes the direction. Rules 5 and 6: what a
+    // left-to-right label may hold, and end in.
+    if (first == BidiClass::L) {
+        return (seen & ~(either | bit(BidiClass::L))) == 0 &&
+               (bit(last) & (bit(BidiClass::L) | bit(BidiClass::EN))) != 0;
     }
+    // Rules 2 to 4, the same for a right-to-left label, which must not hold both
+    // kinds of numbers.
+    return (bit(first) & rtl) != 0 &&
+           (seen & ~(either | rtl | bit(BidiClass::AN))) == 0 &&
+           (bit(last) & (rtl | numbers)) != 0 && (seen & numbers) != numbers;
+}
 
-    // V1: label must be in NFC.
-    //
-    // Only decoded A-label payloads need checking. host_normalize_one() applies
-    // NFC to the whole string (step 3b) *before* splitting on U+002E, and
-    // U+002E is a safe break: it is a starter (ccc 0) that appears in no
-    // canonical decomposition and in no composition pair, so canonical
-    // ordering never reorders across it and composition never spans it.
-    // NFC(a "." b) is therefore NFC(a) "." NFC(b), and a label taken straight
-    // from that split is already in NFC by construction. Re-normalizing it here
-    // allocated two vectors and walked the Unicode tables per label for a
-    // result that could not differ.
-    //
-    // A Punycode-decoded A-label payload never went through that pass, so for
-    // it this is the operative check.
-    if (from_alabel && nfc(label) != label) return false;
+// CheckBidi. The rule counts only in a Bidi domain name, one where some label
+// holds an R, AL or AN character (RFC 5893 section 1.4). Which it is may show in
+// the last label only, so this keeps two facts about the labels read so far,
+// and no label has to be kept for it (#38).
+class BidiCheck {
+public:
+    explicit BidiCheck(const UnicodeVersion& version) : version_(version) {}
 
-    // V6: must not begin with a combining mark.
-    if (ucd::is_combining_mark(label.front())) return false;
-
-    // V2/V3 (CheckHyphens): no "--" in the 3rd/4th positions, and no leading or
-    // trailing hyphen. Gated by check_hyphens; WHATWG beStrict=false drops it.
-    // V4 (not CheckHyphens): must not begin with "xn--". Only a decoded A-label
-    // can, since any other label with that prefix was decoded or rejected in
-    // resolve_label(). With the flag on, V2 covers it.
-    if (opts.check_hyphens) {
-        if (label.size() >= 4 && label[2] == kHyphen && label[3] == kHyphen) {
-            return false;
+    // `label` is not empty. An empty one has no part in this.
+    void add(const std::vector<uint32_t>& label) {
+        const BidiClass first = bidi_class_in(label.front(), version_);
+        BidiClass last = first;
+        uint32_t seen = 0;
+        for (uint32_t cp : label) {
+            const BidiClass c = bidi_class_in(cp, version_);
+            seen |= bit(c);
+            if (c != BidiClass::NSM) last = c;
         }
-        if (label.front() == kHyphen || label.back() == kHyphen) return false;
-    } else if (has_ace_prefix(label)) {
-        return false;
+        constexpr uint32_t bidi =
+            bit(BidiClass::R) | bit(BidiClass::AL) | bit(BidiClass::AN);
+        bidi_domain_ = bidi_domain_ || (seen & bidi) != 0;
+        all_meet_rule_ = all_meet_rule_ && meets_bidi_rule(first, last, seen);
     }
 
+    bool passes() const { return all_meet_rule_ || !bidi_domain_; }
+
+private:
+    const UnicodeVersion& version_;
+    bool bidi_domain_ = false;
+    bool all_meet_rule_ = true;
+};
+
+// V2/V3 (CheckHyphens): no "--" in the 3rd/4th positions, and no leading or
+// trailing hyphen. Gated by check_hyphens; WHATWG beStrict=false drops it.
+// V4 (not CheckHyphens): must not begin with "xn--". Only a decoded A-label
+// can, since append_label() decodes or refuses any other label with that
+// prefix. With the flag on, V2 covers it.
+bool check_hyphens(const std::vector<uint32_t>& label, bool flag) {
+    if (!flag) return !has_ace_prefix(label);
+    if (label.size() >= 4 && label[2] == kHyphen && label[3] == kHyphen) {
+        return false;
+    }
+    return label.front() != kHyphen && label.back() != kHyphen;
+}
+
+// V7. STD3 (UseSTD3ASCIIRules): ASCII labels may contain only letters, digits,
+// and hyphen. Mapping has already case-folded A-Z to a-z, so only lowercase
+// letters appear here. With the flag off, any ASCII passes.
+//
+// `from_alabel`: a canonical A-label decodes only to valid/deviation code
+// points. A mapped/ignored/disallowed code point here means the A-label was not
+// in canonical form. In any other label step 3a has seen to it.
+bool check_characters(const std::vector<uint32_t>& label, bool from_alabel,
+                      bool use_std3) {
     for (uint32_t cp : label) {
         if (cp < 0x80) {
-            // STD3 (UseSTD3ASCIIRules): ASCII labels may contain only
-            // letters, digits, and hyphen. Mapping has already case-folded
-            // A-Z to a-z, so only lowercase letters appear here. With
-            // use_std3 = false the LDH restriction is dropped (non-LDH ASCII
-            // that survived mapping is accepted).
-            if (opts.use_std3) {
-                const bool ldh = (cp >= 'a' && cp <= 'z') ||
-                                 (cp >= '0' && cp <= '9') || cp == kHyphen;
-                if (!ldh) return false;
-            }
+            const bool ldh = (cp >= 'a' && cp <= 'z') ||
+                             (cp >= '0' && cp <= '9') || cp == kHyphen;
+            if (use_std3 && !ldh) return false;
         } else if (from_alabel) {
-            // V7: a canonical A-label decodes only to valid/deviation code
-            // points. A mapped/ignored/disallowed code point here means the
-            // A-label was not in canonical form.
             const uint32_t* map = nullptr;
             uint32_t len = 0;
             const IdnaStatus st = ucd::idna_lookup(cp, map, len);
@@ -329,47 +227,124 @@ bool validate_label(const std::vector<uint32_t>& label,
                 return false;
             }
         }
-        // V5 (no U+002E inside a label) holds by construction: labels are the
-        // pieces between full stops.
     }
-
-    return check_joiners(label);  // V8
+    return true;
 }
 
-// Validate one resolved label and emit its canonical A-label form. `bidi_domain`
-// selects whether CheckBidi applies (contract section 3).
-bool finalize_label(const LabelWork& work, bool bidi_domain,
-                    const NormalizeOptions& opts, const LabelRules& rules,
-                    std::string& out) {
+// Validate one U-label, which is not empty, against the profile (contract step
+// 3d, UTS-46 §4.1 criteria 1-8; "Vn" is criterion n, as in IdnaTestV2.txt's
+// status codes, and STD3 is part of criterion 7). `from_alabel` is true when the
+// label is the Punycode-decoded payload of an xn-- label. V5 (no U+002E inside a
+// label) holds by construction: labels are the pieces between full stops.
+// CheckBidi is about the whole name: see BidiCheck.
+bool validate_label(const std::vector<uint32_t>& label, bool from_alabel,
+                    const NormalizeOptions& opts) {
+    // V7, as far as it depends on the version, and V1: label must be in NFC.
+    //
+    // Only decoded A-label payloads need either check. host_normalize_one()
+    // asks the first of the whole name in step 3a, and applies NFC to it (step
+    // 3b) *before* splitting on U+002E, which is a safe break: it is a starter
+    // (ccc 0) that appears in no canonical decomposition and in no composition
+    // pair, so canonical ordering never reorders across it and composition
+    // never spans it. NFC(a "." b) is therefore NFC(a) "." NFC(b), and a label
+    // taken straight from that split is already in NFC by construction.
+    // Re-normalizing it here allocated two vectors and walked the Unicode
+    // tables per label for a result that could not differ.
+    if (from_alabel && (has_later_character(label, *opts.unicode_version) ||
+                        nfc(label) != label)) {
+        return false;
+    }
+    return !ucd::is_combining_mark(label.front()) &&  // V6
+           check_hyphens(label, opts.check_hyphens) &&
+           check_characters(label, from_alabel, opts.use_std3) &&
+           check_joiners(label);  // V8
+}
+
+// Steps 3d and 4 for one label (already mapped + NFC): decode it if it begins
+// with xn--, validate it, and append its canonical A-label form to `out`.
+// Returns false for a label that makes the name invalid.
+bool append_label(const std::vector<uint32_t>& label,
+                  const NormalizeOptions& opts, const LabelRules& rules,
+                  BidiCheck& bidi, std::string& out) {
     // UTS #46 section 4.1 states its validity criteria (CheckBidi included)
     // for a non-empty label, so an empty label passes them and encodes to
-    // itself; VerifyDnsLength alone decides whether it may stay (step 5 of
-    // the caller). "xn--" with an empty payload is not an empty label and is not
-    // let through here; it stays a Processing error (P4).
-    if (!work.from_alabel && work.cps.empty()) {
-        out.clear();
-        return true;
-    }
-    if (!validate_label(work.cps, work.from_alabel, opts)) return false;
-    if (bidi_domain && !check_bidi(work.cps, *opts.unicode_version)) return false;
+    // itself; VerifyDnsLength alone decides whether it may stay (step 5 in
+    // append_labels()). "xn--" with an empty payload is not an empty label:
+    // read_alabel() refuses it, as a Processing error (P4).
+    if (label.empty()) return true;
 
-    if (work.from_alabel) {
-        if (!is_canonical_alabel(work.alabel, work.cps, rules)) return false;
-        out = work.alabel;
-        return true;
-    }
-
-    if (!has_non_ascii(work.cps)) {
-        out = codepoints_to_utf8(work.cps);  // already lowercased by mapping
+    if (has_ace_prefix(label)) {
+        // With UseSTD3ASCIIRules off, the part before the last hyphen may hold
+        // any ASCII that survived mapping, as a U-label may.
+        const std::string alabel = codepoints_to_utf8(label);
+        const Decoded decoded = read_alabel(alabel, rules);
+        if (!decoded.ok || !validate_label(decoded.value, true, opts) ||
+            !is_canonical_alabel(alabel, decoded.value, rules)) {
+            return false;
+        }
+        bidi.add(decoded.value);
+        out += alabel;
         return true;
     }
 
+    if (!validate_label(label, false, opts)) return false;
+    bidi.add(label);
+    if (!has_non_ascii(label)) {
+        out += codepoints_to_utf8(label);  // already lowercased by mapping
+        return true;
+    }
     // Applies the A-label cap whatever VerifyDnsLength says, so an A-label
     // emitted here always decodes when normalized again under the same
     // profile and host_normalize() stays idempotent (PUNY-pcjmitrh).
-    Encoded encoded = write_alabel(work.cps, rules);
-    if (!encoded.ok) return false;
-    out = std::move(encoded.value);
+    const Encoded encoded = write_alabel(label, rules);
+    out += encoded.value;
+    return encoded.ok;
+}
+
+// Steps 3c to 6: split the mapped, NFC name into labels on U+002E and join
+// what they become. A label is done with before the next one is read, so a name
+// costs no more memory for having many (#38).
+//
+// Step 5: VerifyDnsLength (UTS #46 section 4.2 step 4). Each A-label 1-63
+// octets, so an empty label is rejected here (A4_2); total joined (the labels
+// plus the separating dots, excluding the root dot) <= 253. With the flag off
+// none of this applies and empty labels are kept, so "a..b", ".a", "a.." and ""
+// all convert (IdnaTestV2 rows whose only errors are A4_1 / A4_2).
+bool append_labels(const std::vector<uint32_t>& name,
+                   const NormalizeOptions& opts, std::string& out) {
+    const LabelRules rules = label_rules(opts);
+    BidiCheck bidi(*opts.unicode_version);
+    std::vector<uint32_t> label;
+    auto begin = name.begin();
+    for (;;) {
+        const auto end = std::find(begin, name.end(), kFullStop);
+        label.assign(begin, end);
+        const std::size_t before = out.size();
+        if (!append_label(label, opts, rules, bidi, out)) return false;
+        const std::size_t octets = out.size() - before;
+        if (opts.verify_dns_length &&
+            (octets == 0 || octets > kMaxDnsLabelLength)) {
+            return false;
+        }
+        if (end == name.end()) break;
+        out.push_back('.');
+        begin = end + 1;
+    }
+    return bidi.passes() &&
+           (!opts.verify_dns_length || out.size() <= kMaxHostOctets);
+}
+
+// Step 2: terminal-dot capture, under VerifyDnsLength only. Strip exactly one
+// trailing root dot and report it. "." alone and two or more trailing dots
+// leave an empty label, which step 5 refuses. With VerifyDnsLength off every
+// empty label is kept (UTS #46 section 4.2 step 4), the root label included, so
+// there is nothing to capture: "x." splits into "x" and an empty label and
+// reassembles to "x." on its own.
+bool strip_root_dot(std::vector<uint32_t>& cps, const NormalizeOptions& opts) {
+    if (!opts.verify_dns_length || cps.empty() || cps.back() != kFullStop) {
+        return false;
+    }
+    cps.pop_back();
     return true;
 }
 
@@ -377,8 +352,6 @@ bool finalize_label(const LabelWork& work, bool bidi_domain,
 
 HostNormalizeResult host_normalize_one(const std::string& input,
                                        const NormalizeOptions& opts) {
-    const UnicodeVersion& version = *opts.unicode_version;
-
     // Step 1: reject ill-formed / non-UTF-8 input.
     std::vector<uint32_t> cps;
     try {
@@ -387,30 +360,13 @@ HostNormalizeResult host_normalize_one(const std::string& input,
         return invalid();
     }
 
-    // Step 2: terminal-dot capture, under VerifyDnsLength only. Strip exactly
-    // one trailing root dot; reject "." alone, two-or-more trailing dots, and
-    // empty remainder. With VerifyDnsLength off every empty label is kept
-    // (UTS #46 section 4.2 step 4), the root label included, so there is
-    // nothing to capture: "x." splits into "x" and an empty label and
-    // reassembles to "x." on its own.
-    bool had_root = false;
-    if (opts.verify_dns_length) {
-        if (!cps.empty() && cps.back() == kFullStop) {
-            if (cps.size() == 1) return invalid();  // "." only
-            if (cps[cps.size() - 2] == kFullStop) {
-                return invalid();  // ">=2 dots"
-            }
-            had_root = true;
-            cps.pop_back();
-        }
-        if (cps.empty()) return invalid();
-    }
+    const bool had_root = strip_root_dot(cps, opts);
 
     // Step 3a: UTS-46 map. A character that the version doesn't have yet is
     // disallowed there. Step 3b: NFC.
-    if (has_later_character(cps, version)) return invalid();
+    if (has_later_character(cps, *opts.unicode_version)) return invalid();
     std::vector<uint32_t> mapped;
-    if (!map_codepoints(cps, mapped, opts.use_std3)) return invalid();
+    if (!map_codepoints(cps, mapped)) return invalid();
     const std::vector<uint32_t> normalized = nfc(mapped);
 
     // The joined output has at least one octet per code point here, so a
@@ -420,80 +376,11 @@ HostNormalizeResult host_normalize_one(const std::string& input,
         return invalid();
     }
 
-    // Step 3c: split into labels on U+002E and resolve each to its U-label form
-    // (decoding xn-- labels) so CheckBidi can examine the whole domain.
-    // The label count is exactly the separator count plus one, so the vector can
-    // be sized once. Growing it instead move-constructs a vector and a string
-    // per LabelWork at every reallocation.
-    const LabelRules rules = label_rules(opts);
-    std::vector<LabelWork> labels;
-    labels.reserve(static_cast<std::size_t>(
-        std::count(normalized.begin(), normalized.end(), kFullStop) + 1
-    ));
-    std::vector<uint32_t> piece;
-    piece.reserve(normalized.size());
-    for (std::size_t i = 0; i <= normalized.size(); ++i) {
-        if (i == normalized.size() || normalized[i] == kFullStop) {
-            LabelWork work;
-            if (!resolve_label(piece, rules, work)) return invalid();
-            labels.push_back(std::move(work));
-            piece.clear();
-        } else {
-            piece.push_back(normalized[i]);
-        }
-    }
-
-    // CheckBidi prerequisite: the domain is a Bidi domain if any label contains
-    // a character with Bidi property R, AL, or AN (RFC 5893 §1.4).
-    bool bidi_domain = false;
-    for (const LabelWork& work : labels) {
-        for (uint32_t cp : work.cps) {
-            const BidiClass c = bidi_class_in(cp, version);
-            if (c == BidiClass::R || c == BidiClass::AL || c == BidiClass::AN) {
-                bidi_domain = true;
-                break;
-            }
-        }
-        if (bidi_domain) break;
-    }
-
-    // Steps 3d + 4: validate each label and build its canonical A-label.
-    std::vector<std::string> out_labels;
-    out_labels.reserve(labels.size());
-    for (const LabelWork& work : labels) {
-        std::string encoded;
-        if (!finalize_label(work, bidi_domain, opts, rules, encoded)) {
-            return invalid();
-        }
-        out_labels.push_back(std::move(encoded));
-    }
-
-    // Step 5: VerifyDnsLength (UTS #46 section 4.2 step 4). Each A-label 1-63
-    // octets, so an empty label is rejected here (A4_2); total joined (the
-    // labels plus the separating dots, excluding the optional root dot) <= 253.
-    // With the flag off none of this applies and empty labels are kept, so
-    // "a..b", ".a", "a.." and "" all convert (IdnaTestV2 rows whose only
-    // errors are A4_1 / A4_2).
-    std::size_t total = out_labels.empty() ? 0 : out_labels.size() - 1;
-    for (const std::string& l : out_labels) {
-        if (opts.verify_dns_length &&
-            (l.empty() || l.size() > kMaxDnsLabelLength)) {
-            return invalid();
-        }
-        total += l.size();
-    }
-    if (opts.verify_dns_length && total > kMaxHostOctets) return invalid();
-
-    // Step 6: reassemble with dots; re-append the single root dot if present.
     std::string result;
-    result.reserve(total + (had_root ? 1 : 0));
-    for (std::size_t i = 0; i < out_labels.size(); ++i) {
-        if (i != 0) result.push_back('.');
-        result += out_labels[i];
-    }
+    result.reserve(normalized.size() + 1);
+    if (!append_labels(normalized, opts, result)) return invalid();
     if (had_root) result.push_back('.');
-
-    return {true, result};
+    return {true, std::move(result)};
 }
 
 }  // namespace punycoder

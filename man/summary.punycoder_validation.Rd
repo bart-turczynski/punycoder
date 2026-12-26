@@ -20,7 +20,8 @@ row per distinct error code, sorted by count descending, and columns:
 }
 Input with no errors yields a zero-row data frame with the same columns.
 The result carries the attributes \code{n} (number of domains),
-\code{n_valid}, \code{n_invalid}, and \code{strict}.
+\code{n_valid}, \code{n_invalid}, and \code{strict}. A part of it, or
+several bound together, prints as a plain data frame.
 }
 \description{
 Condenses a \code{punycoder_validation} object into counts of failures by

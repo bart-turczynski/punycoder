@@ -2,71 +2,87 @@
 
 ## Breaking changes
 
-* The normalization profile token is now `uts46-nontransitional-std3-v3` (was `-v2`) because `verify_dns_length = FALSE` now keeps empty labels (below); default results are unchanged, but a key storing the token must be rebuilt (ADR-018).
+* `host_normalize()` now uses Unicode 18.0.0 by default, not 17.0.0: a name with one of its new characters gets a value instead of `NA`. With `unicode_version = "17.0.0"`, UTF-8 text keeps its 1.3.0 result.
 
-* The profile token is now `uts46-nontransitional-std3-v4` because `host_normalize(use_std3 = FALSE)` now accepts `xn--` labels holding non-LDH ASCII such as `?`, per UTS #46 `toAsciiN` (`PUNY-nqbqcgow`).
+* In names with right-to-left text, `host_normalize()` refuses U+1B3A, U+1B3C and U+1B42 (Balinese) in right-to-left labels, and accepts them last in other labels, also after a symbol or hyphen (RFC 5893 §2).
 
-* The profile token is now `uts46-nontransitional-std3-v5` because `host_normalize(verify_dns_length = FALSE)` now returns `NA` for a label whose A-label would exceed 1024 octets, so every result normalizes again (`PUNY-pcjmitrh`).
+* The profile token is now `uts46-nontransitional-std3-v7` (was `-v2`). Rebuild anything stored under the old one: the Unicode version changed, and so did some results with a flag set to `FALSE`.
 
-* The profile token is now `uts46-nontransitional-std3-v6` because `host_normalize(check_hyphens = FALSE)` now returns `NA` for a label whose decoded form begins with `xn--`, per UTS #46 §4.1 criterion 4 (#16).
+* `normalization_profile_info()` has a new column before `backend`, `label_length_cap`: the longest `xn--` label where no DNS limit applies. Add it to rows saved under 1.3.0 before you `rbind()` them.
 
-* `host_normalize()` uses Unicode 18.0.0 by default (was 17.0.0) and accepts its new characters. The profile token is now `uts46-nontransitional-std3-v7`; `unicode_version` still takes `"17.0.0"` and `"16.0.0"` (#24).
+* `host_normalize(verify_dns_length = FALSE)` keeps empty labels: `""` and `a..b` come back as they are, not as `NA` (UTS #46 §4.2).
 
-* In names with right-to-left text, Unicode 18.0.0 refuses the Balinese signs U+1B3A, U+1B3C and U+1B42 in right-to-left labels, but lets them end others after a symbol or hyphen (RFC 5893 §2).
+* `host_normalize(verify_dns_length = FALSE)` returns `NA` for a label whose `xn--` form is longer than 1024 octets; `cap_label_length = FALSE` allows 16384.
 
-* `validate_domain()` reports URL-shaped input as `looks_like_url`: with `strict = FALSE` it was valid, with `strict = TRUE` it had another code, mostly `ascii_domain_characters` (#19).
+* `host_normalize(use_std3 = FALSE)` accepts an `xn--` label that holds other ASCII characters, such as `?` (UTS #46 `toAsciiN`).
 
-* punycoder now requires R >= 4.1.0, up from 3.5.0 (`SEOR-wxelnnmt`).
+* `host_normalize(check_hyphens = FALSE)` returns `NA` for a label that decodes to one starting with `xn--` (UTS #46 §4.1, criterion 4).
 
-* The option `punycoder.encoding` is gone; the package set it but never read it (#12).
+* `validate_domain(strict = TRUE)` counts the DNS limits, 63 octets per label and 253 per name, on the full `xn--` form: some non-ASCII names become invalid, some long ones valid (RFC 1035 §2.3.4).
+
+* With `strict = TRUE`, `puny_encode()`, `puny_decode()` and `validate_domain()` refuse an `xn--` label that decodes to one starting or ending with a hyphen, such as `xn----bga` (RFC 5891 §4.2.3.1).
+
+* `puny_encode()`, `puny_decode()` and `validate_domain()` refuse any name with a `:` as a URL, so remove a port first. With `strict = FALSE`, 1.3.0 accepted `bücher.example:80` and IPv6 addresses.
+
+* `validate_domain()` reports URL-shaped input as `looks_like_url`. With `strict = FALSE` such input could pass; with `strict = TRUE` it had another code, mostly `ascii_domain_characters`.
+
+* `validate_domain()` has other codes for some malformed `xn--` labels: `invalid_punycode_digit` for `xn---a`, `decoded_code_point_out_of_range` for a surrogate, `punycode_overflow` for a value past 2^31 - 1.
+
+* `puny_encode()` refuses a name with a label whose `xn--` form is longer than 1024 octets, which `puny_decode()` refuses too.
+
+* punycoder requires R 4.1.0 or later, up from 3.5.0, and Rcpp 1.0.10 or later, up from 1.0.0.
+
+* The option `punycoder.encoding` is gone. It never had an effect.
 
 ## New features
 
-* `host_normalize(verify_dns_length = FALSE, cap_label_length = FALSE)` converts A-labels up to 16384 octets instead of 1024, for WHATWG-style callers; the default is unchanged (`PUNY-usyzlrmo`).
+* `host_normalize(verify_dns_length = FALSE, cap_label_length = FALSE)` converts `xn--` labels up to 16384 octets instead of 1024, for callers that follow the WHATWG URL Standard.
 
-* `normalization_profile_info()` gains a `label_length_cap` column, the longest A-label read or written where no DNS limit applies (`PUNY-usyzlrmo`).
+* `puny_encode()` and `puny_decode()` keep the names of `x`, as `host_normalize()` does.
 
-* A new Unicode version no longer retires the oldest one that punycoder ships: 16.0.0 stays selectable and is not deprecated. The compiled library is smaller all the same (#22).
+* An error of `puny_encode()` or `puny_decode()` ends with the position of the name that failed, unless there is only one.
+
+* A call on many names can be interrupted, by hand or by `setTimeLimit()`; 1.3.0 ran to its end.
+
+* A new Unicode version no longer retires the oldest one that punycoder ships: 16.0.0 stays selectable and is not deprecated.
+
+* The installed package is smaller, although it holds one more Unicode version: older versions are stored as differences, and Unicode's test files are no longer installed.
+
+* New `vignette("comparison")` compares punycoder with other Punycode libraries.
 
 ## Bug fixes
 
-* `validate_domain(strict = TRUE)` counts the DNS limits, 63 octets per label and 253 per name, on the full `xn--` form, prefix included (RFC 1035 §2.3.4, #15).
+* `puny_encode()`, `puny_decode()` and `validate_domain()` accept `xn--` labels in capitals, such as `XN--P1AI`, by default; 1.3.0 did only with `strict = FALSE` (RFC 5891 §3.1).
 
-* `puny_encode()`, `puny_decode()` and `validate_domain()` refuse any name with a `:` as a URL; under `strict = FALSE`, 1.3.0 accepted `1.2.3.4:80` and `bücher.example:80` (#32).
+* With `strict = FALSE`, `_` in an `xn--` label gets the same answer with and without libidn2: accepted in the literal part (`xn--foo_-epa`), refused among the Punycode digits (RFC 3492 §5).
 
-* With libidn2 and `strict = FALSE`, `puny_encode()`, `puny_decode()` and `validate_domain()` refuse an `xn--` label for a surrogate; 1.3.0 decoded it to ill-formed UTF-8 (RFC 3629 §3, #27).
+* With `strict = FALSE`, an `xn--` label is refused when it stands for a surrogate (RFC 3629 §3) or its only hyphen follows the prefix, as in `xn---a` (RFC 3492 §6.2).
 
-* Under `strict = FALSE`, `puny_encode()`, `puny_decode()` and `validate_domain()` accept `_` in an `xn--` label (`xn--foo_-epa`) on every build; 1.3.0 did only with libidn2 (#21).
+* In the C locale (`LC_ALL=C`), every function reads non-ASCII input as UTF-8. 1.3.0 gave `NA`, `FALSE` or an error, or returned a damaged name as valid, such as `b<c3><bc>cher.test`.
 
-* With libidn2 and `strict = FALSE`, `puny_encode()`, `puny_decode()` and `validate_domain()` refuse `_` among the Punycode digits; 1.3.0 read it as `a` (RFC 3492 §5, #28).
+* On Windows in the C locale, no host is read as another one any more: 1.3.0 read `españa.com` as `espaC1a.com`, in every function.
 
-* Under `strict = FALSE`, `puny_encode()`, `puny_decode()` and `validate_domain()` refuse a label whose only hyphen is straight after the prefix; 1.3.0 read `xn---a` as `xn--a` (RFC 3492 §6.2, #29).
+* Text marked `latin1` with a byte that stands for no character is refused; 1.3.0 read `a\x81.com` as `a<81>.com`, or on Windows as `a\u0081.com`.
 
-* Running out of memory is now an error, not `NA` under `strict = FALSE` or an invalid name in `validate_domain()`; a result over 2 GB has its own error (#31).
+* Running out of memory is an error, not `NA` under `strict = FALSE` or an invalid name in `validate_domain()`; a result over 2 GB has its own error.
 
-* `validate_domain()` and `puny_decode()` report `punycode_overflow` for a malformed `xn--` label whose Punycode value passes 2^31 - 1, as `punycode.js` does, instead of a truncation or range error (`PUNY-usyzlrmo`).
+* `host_normalize()` no longer takes time that grows with the square of the length for long runs of combining marks or labels with many different characters.
 
-* Under the C locale (`LC_ALL=C`), `host_normalize()`, `validate_domain()`, the codecs and the predicates now read non-ASCII input as UTF-8, as other locales do, instead of returning `NA` or `FALSE` (`PUNY-slkxnbzu`).
+* `host_normalize(verify_dns_length = FALSE)` needs about a quarter of the memory for a long name with many labels.
 
-* On Windows under the C locale, no host is read as another one any more: 1.3.0 read `españa.com` as `espaC1a.com`, in every function (#26).
+* `host_normalize()` refuses a label or name that is too long for DNS faster: it no longer encodes it first.
 
-* Text marked `latin1` with a byte that stands for no character is refused; 1.3.0 read `a\x81.com` as `a<81>.com`, or on Windows as `a\u0081.com` (#30).
+* `normalization_profile_info()` gives a flag that carries a name, as `opts["use_std3"]` does, the same row as a plain one.
 
-* punycoder installs again with libidn2 older than 2.3.5 (Ubuntu 20.04 and 22.04, Debian 12), using its in-tree backend (`SEOR-wxelnnmt`).
+* A validation result prints a name with its control characters escaped, a line break as `\n`, and cuts it after 253 characters.
 
-* `host_normalize(verify_dns_length = FALSE)` now keeps empty labels instead of returning `NA`, per UTS #46 §4.2 step 4 and as Node's `url.domainToASCII()` does; the default is unchanged (`PUNY-fffgkhoj`).
+* Printing a validation result gives no warning under `options(OutDec = ",")`, and a part of its summary prints as a plain data frame.
 
-* `host_normalize()` now reorders long runs of combining marks in linear rather than quadratic time, so such input no longer stalls; results are unchanged (`PUNY-zyycvyhb`).
+* No function writes `.Random.seed` into the workspace any more.
 
-* Under `verify_dns_length = TRUE`, `host_normalize()` returns `NA` at once for a label or host too long for DNS, without Punycode-encoding it first; results are unchanged (`PUNY-ttjakmgu`).
+* punycoder installs with its in-tree backend where libidn2 is found but can't be used, for example one for another processor type.
 
-* Punycode-encoding a label with many distinct non-ASCII characters now runs in near-linear rather than quadratic time; results are unchanged (`PUNY-yndiwtxb`).
-
-* `puny_encode()` no longer emits an A-label over 1024 octets, which `puny_decode()` refuses; it returns `NA`, or errors under `strict = TRUE` (`PUNY-rsnffxky`).
-
-## Documentation
-
-* New `vignette("comparison")` compares punycoder with other Punycode libraries (`SEOR-kqmqosji`).
+* punycoder installs again with libidn2 older than 2.3.5 (Ubuntu 20.04 and 22.04, Debian 12), using its in-tree backend.
 
 # punycoder 1.3.0
 

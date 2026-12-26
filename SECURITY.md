@@ -41,8 +41,8 @@ report, an issue, a merge request or a log.
 
 ## Scope
 
-`punycoder` is a C/C++ and R library for RFC 3492 Punycode encoding/decoding
+`punycoder` is a C++ and R library for RFC 3492 Punycode encoding/decoding
 and UTS #46 IDNA host normalization. It makes no network connections of its own
 and handles no credentials. Its security surface is the safe handling of
-untrusted Punycode and internationalized domain name input, including the C/C++
+untrusted Punycode and internationalized domain name input, including the C++
 codec core (buffer handling, UTF-8 decoding, and domain label parsing).

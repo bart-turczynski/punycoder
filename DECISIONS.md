@@ -118,9 +118,10 @@ policy.
 
 **Decision.** Two distinct contracts:
 
-- `puny_*` / `url_*` take `strict = getOption("punycoder.strict", TRUE)` (default
-  set in `zzz.R::.onLoad`). Strict → the C++ layer throws and `exports.cpp`
-  converts to `Rcpp::stop`; non-strict → `NA_character_` per element.
+- `puny_*` and `validate_domain()` take `strict = getOption("punycoder.strict", TRUE)` (default
+  set in `zzz.R::.onLoad`). For `puny_*`, strict → the C++ layer throws and
+  `exports.cpp` converts to `Rcpp::stop`; non-strict → `NA_character_` per
+  element. `validate_domain()` reports either way; `strict` chooses the rules.
 - `host_normalize()` deliberately does **not** follow this switch. It **always**
   reports invalid input as `NA` and never aborts on invalid data (only on
   programming errors), so a caller can layer its own `invalid = c("na","error")`
@@ -223,8 +224,8 @@ fully-qualified `example.com.`.
 **Decision.** Capture a single terminal root dot before processing and re-append
 it after; `example.com.` normalizes to `example.com.`. This is the one documented
 divergence from strict `VerifyDnsLength`, confirmed against the UTS #46
-conformance corpora (`inst/testdata/IdnaTestV2-<version>.txt`, one per shipped
-Unicode version), where it accounts for every deviation and no false rejection
+conformance corpora (`tests/testthat/fixtures/IdnaTestV2-<version>.txt.xz`, one
+per shipped Unicode version), where it accounts for every deviation and no false rejection
 (57 rows at 16.0.0, 59 at 17.0.0 under the strict profile). The conformance test
 derives which rows these are from the rows themselves, so no count is pinned
 (#14).
@@ -872,8 +873,8 @@ be added to each on its own (PUNY-pcjmitrh, PUNY-rsnffxky), and #15 was a length
 rule that only one of them had right.
 
 **Decision.** `punycoder_label.cpp` holds each rule once: the length cap and the
-empty payload (`read_alabel()`), encoding back to the same label
-(`is_canonical_alabel()`), and refusing an over-long label before it is encoded
+empty payload (`read_alabel()`), encoding back to the same label, capitals aside
+(`is_canonical_alabel()`, #33), and refusing an over-long label before it is encoded
 and, after, one whose numbers a decoder would refuse (`write_alabel()`). Nothing
 else calls a codec. The two callers differ on purpose in four places, which a caller must
 state:
@@ -884,6 +885,7 @@ state:
 | `LabelRules::max_length` | 63 with `verify_dns_length`; else 1024, or 16384 with `cap_label_length = FALSE` (ADR-019) | 1024; 63 for what strict `validate_domain()` encodes |
 | `LabelRules::any_ascii`: ASCII beyond letters, digits, `-` and `_` | with `use_std3 = FALSE` | never |
 | calls `is_canonical_alabel()` | always | with `strict` only |
+| refuses a decoded label with a hyphen at its start or end (#34) | with `check_hyphens`, one of the rules for every label | with `strict`, as in a label given in Unicode |
 
 **Consequences.** A new rule for `xn--` labels goes into that file and reaches
 both halves; a new difference between them needs an option and a row here. No

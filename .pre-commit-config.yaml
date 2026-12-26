@@ -30,8 +30,7 @@ repos:
       # back forever. The rule is rurl's RUL-008 -- tool- or upstream-owned
       # bytes are excluded, authored files are not.
       #
-      # inst/testdata/ holds byte-sensitive conformance vectors (the per-version
-      # Unicode IdnaTestV2 corpora and the RFC 3492 vectors).
+      # inst/testdata/ holds byte-sensitive conformance vectors (RFC 3492's).
       #
       # README.md is knitted from README.Rmd by devtools::build_readme(). Some
       # of the console output it captures has REAL trailing spaces -- they are

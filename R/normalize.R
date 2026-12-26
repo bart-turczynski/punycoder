@@ -7,6 +7,9 @@
 #' conversion to lowercase ASCII A-labels, and DNS length verification, while
 #' preserving whether the input carried a single terminal root dot.
 #'
+#' It doesn't look for letters that look alike: `example.test` with a Cyrillic
+#' `a` is a valid host of its own.
+#'
 #' Unlike [puny_encode()], invalid input is reported by returning
 #' `NA_character_` (never by aborting), so a caller can layer its own policy.
 #' See [normalization_profile_info()] for the machine-readable identity of the
@@ -43,8 +46,9 @@
 #'
 #' `cap_label_length` is not a UTS #46 flag. It selects an opt-in profile for
 #' callers that follow UTS #46 ToASCII with `VerifyDnsLength` off for labels of
-#' any length, as the WHATWG URL Standard does. Under the default, an A-label
-#' longer than 1024 octets gives `NA`, whether it is the input or the output.
+#' any length, as the WHATWG URL Standard does. Under the default, an `xn--`
+#' label longer than 1024 octets gives `NA`, whether it is the input or the
+#' output.
 #' `cap_label_length = FALSE` raises that limit to a hard ceiling of 16384
 #' octets, which bounds the cost of decoding. It requires
 #' `verify_dns_length = FALSE`, since `VerifyDnsLength` already bounds every
@@ -58,29 +62,33 @@
 #'   decodes to one that again begins with `xn--` still gives `NA` (UTS #46
 #'   section 4.1, criterion 4).
 #' @param use_std3 Logical scalar. When `TRUE` (the default) `UseSTD3ASCIIRules`
-#'   restricts ASCII to letters, digits, and hyphen. `FALSE` admits other ASCII
-#'   (e.g. `"_"`) that the selected Unicode version marks
-#'   STD3-disallowed-but-valid.
+#'   restricts ASCII to letters, digits, and hyphen. `FALSE` admits every other
+#'   ASCII character, not only `"_"`: spaces, control characters and what
+#'   separates the parts of a URL, such as `/`, `:` and `@`, also where a
+#'   compatibility character maps to one. Check the result before you put it
+#'   into a URL: `grepl("^[a-z0-9._-]*$", host)`, say.
 #' @param verify_dns_length Logical scalar. When `TRUE` (the default) each
-#'   A-label must be 1-63 octets and the whole host <= 253, so an empty label
-#'   is rejected; the single trailing root dot (`"example.com."`) is the one
-#'   exception. `FALSE` drops these checks, as UTS #46 section 4.2 step 4 does
-#'   when `VerifyDnsLength` is false: over-long labels and hosts convert, and
-#'   empty labels are kept wherever they sit (`"a..b"`, `".a"`, `"a.."`). An
-#'   A-label longer than 1024 octets, the longest one this function decodes,
-#'   still gives `NA` (16384 octets under `cap_label_length = FALSE`), so every
-#'   result normalizes to itself under the same arguments. The
-#'   empty string and `"."` then convert to themselves, matching the
+#'   label of the result must be 1-63 octets and the whole host <= 253, so an
+#'   empty label is rejected; the single trailing root dot (`"example.com."`) is
+#'   the one exception. Only a final ASCII `.` counts as the root dot, not a
+#'   character that maps to one, such as U+3002. `FALSE` drops these checks, as
+#'   UTS #46 section 4.2 step 4 does when `VerifyDnsLength` is false: over-long
+#'   labels and hosts convert, and empty labels are kept wherever they sit
+#'   (`"a..b"`, `".a"`, `"a.."`). An `xn--` label longer than 1024 octets, the
+#'   longest one this function decodes, still gives `NA` (16384 octets under
+#'   `cap_label_length = FALSE`), so every result normalizes to itself under the
+#'   same arguments. A label that is all ASCII and has no `xn--` may have any
+#'   length. The empty string and `"."` then convert to themselves, matching the
 #'   IdnaTestV2 rows for them, whose only errors are the `VerifyDnsLength` ones.
 #' @param unicode_version Character scalar naming a Unicode version this build
 #'   ships, or `NULL` (the default) for the pinned one. See
 #'   [unicode_versions()]. An unshipped version is an error.
-#' @param cap_label_length Logical scalar. When `TRUE` (the default) an A-label,
-#'   read or written, may be at most 1024 octets. `FALSE` raises that to 16384
-#'   octets and requires `verify_dns_length = FALSE`; see Details.
+#' @param cap_label_length Logical scalar. When `TRUE` (the default) an `xn--`
+#'   label, read or written, may be at most 1024 octets. `FALSE` raises that to
+#'   16384 octets and requires `verify_dns_length = FALSE`; see Details.
 #' @return A character vector the same length as `x`. Each element is the
-#'   canonical lowercase ASCII A-label host, or `NA_character_` when the input
-#'   is `NA` or invalid under the profile. Under `verify_dns_length = FALSE` the
+#'   canonical host in lowercase ASCII, or `NA_character_` when the input is
+#'   `NA` or invalid under the profile. Under `verify_dns_length = FALSE` the
 #'   host may hold empty labels, and may be `""` (for empty input, or input
 #'   that maps to nothing, such as a soft hyphen) or `"."`.
 #' @seealso [normalization_profile_info()] for the profile identity,
@@ -90,6 +98,8 @@
 #' host_normalize(c("Example.COM", "m\u00FCnchen.de", "example.com."))
 #' host_normalize("a_b.com") # NA: STD3 rejects "_"
 #' host_normalize("a_b.com", use_std3 = FALSE) # "a_b.com"
+#' # That lets in all ASCII, also what a character maps to. U+FF0F gives "/":
+#' host_normalize("a\uFF0Fb.test", use_std3 = FALSE)
 #' host_normalize("a..b.com") # NA: empty label
 #' host_normalize("a..b.com", verify_dns_length = FALSE) # "a..b.com"
 #' host_normalize("example.com", unicode_version = unicode_versions()[[1L]])
@@ -141,13 +151,13 @@ unicode_versions <- function() {
 #'
 #' Returns the stable, machine-readable identity of a normalization profile.
 #' Called with no arguments it reports the default (fully strict) profile
-#' [host_normalize()] applies; the `check_hyphens`, `use_std3`, and
-#' `verify_dns_length` arguments report the identity of a specific flag set so a
-#' caller can describe the exact profile a given normalization used. Downstream
-#' packages key reproducibility on the full per-parameter column set; `profile`
-#' is a coarse cache token (distinct per flag set, but no longer load-bearing
-#' alone) and the `backend` column is diagnostic only and must never enter a
-#' reproducibility or cache key.
+#' [host_normalize()] applies. The arguments are those of [host_normalize()]:
+#' pass the same values to describe the exact profile a given normalization
+#' used. Store `profile` and `unicode_version` with results that you keep:
+#' settings that differ have different values of `profile`, and a release that
+#' changes any result changes it. The `backend` column says nothing about
+#' results: it is always `"fallback"`, because [host_normalize()] never uses
+#' libidn2, and it does not say what [puny_encode()] uses.
 #'
 #' `check_bidi`, `check_joiners`, and `transitional` are fixed by the profile
 #' (UTS #46 non-transitional, both bidi and joiner checks always on) and are
@@ -160,12 +170,13 @@ unicode_versions <- function() {
 #'   given to [host_normalize()]. The `unicode_version` column reports the
 #'   resolved version, so calling with no arguments still reports the pin.
 #' @param cap_label_length Logical scalar, as for [host_normalize()]: `FALSE`
-#'   selects the uncapped profile and requires `verify_dns_length = FALSE`.
+#'   selects the profile that allows `xn--` labels of up to 16384 octets, and
+#'   requires `verify_dns_length = FALSE`.
 #' @return A one-row `data.frame` with columns `profile`, `unicode_version`,
 #'   `idna`, `transitional`, `use_std3`, `check_hyphens`, `check_bidi`,
 #'   `check_joiners`, `verify_dns_length`, `label_length_cap`, and `backend`.
-#'   `label_length_cap` is the longest A-label, in octets, this package reads
-#'   or writes: `1024L`, or `16384L` under `cap_label_length = FALSE`. It is no
+#'   `label_length_cap` is the longest `xn--` label, in octets, that is read or
+#'   written: `1024L`, or `16384L` under `cap_label_length = FALSE`. It is no
 #'   DNS limit: with `verify_dns_length = TRUE` a label has at most 63 octets.
 #' @seealso [host_normalize()], [unicode_versions()].
 #' @examples

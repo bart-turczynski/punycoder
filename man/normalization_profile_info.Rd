@@ -31,26 +31,27 @@ given to \code{\link[=host_normalize]{host_normalize()}}. The \code{unicode_vers
 resolved version, so calling with no arguments still reports the pin.}
 
 \item{cap_label_length}{Logical scalar, as for \code{\link[=host_normalize]{host_normalize()}}: \code{FALSE}
-selects the uncapped profile and requires \code{verify_dns_length = FALSE}.}
+selects the profile that allows \verb{xn--} labels of up to 16384 octets, and
+requires \code{verify_dns_length = FALSE}.}
 }
 \value{
 A one-row \code{data.frame} with columns \code{profile}, \code{unicode_version},
 \code{idna}, \code{transitional}, \code{use_std3}, \code{check_hyphens}, \code{check_bidi},
 \code{check_joiners}, \code{verify_dns_length}, \code{label_length_cap}, and \code{backend}.
-\code{label_length_cap} is the longest A-label, in octets, this package reads
-or writes: \code{1024L}, or \code{16384L} under \code{cap_label_length = FALSE}. It is no
+\code{label_length_cap} is the longest \verb{xn--} label, in octets, that is read or
+written: \code{1024L}, or \code{16384L} under \code{cap_label_length = FALSE}. It is no
 DNS limit: with \code{verify_dns_length = TRUE} a label has at most 63 octets.
 }
 \description{
 Returns the stable, machine-readable identity of a normalization profile.
 Called with no arguments it reports the default (fully strict) profile
-\code{\link[=host_normalize]{host_normalize()}} applies; the \code{check_hyphens}, \code{use_std3}, and
-\code{verify_dns_length} arguments report the identity of a specific flag set so a
-caller can describe the exact profile a given normalization used. Downstream
-packages key reproducibility on the full per-parameter column set; \code{profile}
-is a coarse cache token (distinct per flag set, but no longer load-bearing
-alone) and the \code{backend} column is diagnostic only and must never enter a
-reproducibility or cache key.
+\code{\link[=host_normalize]{host_normalize()}} applies. The arguments are those of \code{\link[=host_normalize]{host_normalize()}}:
+pass the same values to describe the exact profile a given normalization
+used. Store \code{profile} and \code{unicode_version} with results that you keep:
+settings that differ have different values of \code{profile}, and a release that
+changes any result changes it. The \code{backend} column says nothing about
+results: it is always \code{"fallback"}, because \code{\link[=host_normalize]{host_normalize()}} never uses
+libidn2, and it does not say what \code{\link[=puny_encode]{puny_encode()}} uses.
 }
 \details{
 \code{check_bidi}, \code{check_joiners}, and \code{transitional} are fixed by the profile

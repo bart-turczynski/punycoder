@@ -179,7 +179,7 @@ For each non-`NA` element of `x`:
    c. **Break** into labels on `U+002E FULL STOP`.
    d. For each label: if it begins with `xn--`, decode the A-label to a U-label
       and verify it is valid and re-encodes to the identical A-label (RFC 5891
-      §5.4 canonical form); a non-canonical A-label → `NA`. Validate every label
+      §5.3); a non-canonical A-label → `NA`. Validate every label
       against the profile (NFC form, `CheckHyphens`, `CheckBidi`,
       `CheckJoiners`, STD3 for ASCII). With `check_hyphens = FALSE`, a label
       whose decoded form begins with `xn--` → `NA` (UTS #46 §4.1, criterion
@@ -287,7 +287,7 @@ Returns a one-row base `data.frame` (stable column names and types):
 | `check_joiners` | logical | `TRUE` |
 | `verify_dns_length` | logical | `TRUE` |
 | `label_length_cap` | integer | `1024L`; `16384L` under `cap_label_length = FALSE` |
-| `backend` | character | diagnostic only: `"fallback"`, `"libidn2"`, or `"libidn2+fallback"` — **not** part of profile identity |
+| `backend` | character | always `"fallback"`: this pipeline never uses libidn2 — **not** part of profile identity |
 
 `pslr::psl_version()` reads `profile` → `normalization_profile` and
 `unicode_version` from this, plus the installed punycoder package version as
@@ -385,7 +385,7 @@ Standards this profile draws on, mapped to where each is used:
 - **RFC 5890** (*IDNA2008 Definitions/Framework*) — the `xn--` ACE prefix and
   the A-label / U-label / LDH vocabulary. `puny_encode()` emitting `xn--` is RFC
   5890 framing, not RFC 3492.
-- **RFC 5891** (*IDNA2008 Protocol*) — the §5.4 canonical-A-label requirement
+- **RFC 5891** (*IDNA2008 Protocol*) — the §5.3 requirement that an A-label encodes to itself again,
   enforced in step 3d. Cited for that specific check only; see the UTS #46 ≠
   IDNA2008 note above — we do **not** claim RFC 5891 conformance.
 - **RFC 5892** (*The Unicode Code Points and IDNA*) — derived property values

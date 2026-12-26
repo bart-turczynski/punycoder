@@ -15,9 +15,11 @@ ContextJ
 DNS
 Dependabot
 FQDN
+fullwidth
 GitLab
 GitLab's
 Homebrew
+ideographic
 IDN
 IDNA
 IDNs
@@ -27,6 +29,7 @@ LDH
 Lifecycle
 NFD
 Nameprep
+NormalizationTest
 ORCID
 OSS
 OSV
