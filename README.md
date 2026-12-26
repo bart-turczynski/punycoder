@@ -69,7 +69,8 @@ remotes::install_gitlab("bart-turczynski/punycoder")
 in. A binary install needs nothing else. A source install needs a C++ compiler,
 which the standard R build tools for each platform provide. `libidn2` 2.3.5 or
 later and `pkg-config` are optional: `configure` uses them for a native backend
-when it finds both.
+when it finds both and a test program builds with them. Windows builds always use
+the built-in C++ backend.
 
 ### Optional native backend (`libidn2`)
 

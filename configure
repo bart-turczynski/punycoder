@@ -8,13 +8,48 @@ LIBIDN2_LIBS=""
 # libidn2 2.3.5 (upstream NEWS); older headers do not declare them.
 LIBIDN2_MIN_VERSION="2.3.5"
 
+# Whether R's own compiler builds a program with the libidn2 that pkg-config
+# names. It doesn't where that one is for another processor, as on a Mac with an
+# Intel build of R and an Apple silicon Homebrew, or where only the .pc file is
+# left (#45). The files go to a folder of their own: conftest* in this one could
+# be someone's.
+libidn2_links() {
+  : "${R_HOME:=$(R RHOME)}"
+  r_config() { "$R_HOME/bin/R" CMD config "$1" 2>/dev/null || true; }
+  try_dir="$(mktemp -d "${TMPDIR:-/tmp}/punycoder.XXXXXX")" || return 1
+  cat > "$try_dir/try.cpp" <<'END'
+#include <cstddef>
+#include <cstdint>
+#include <idn2.h>
+int main() {
+    const std::uint32_t input[1] = {0xE9};
+    char output[16];
+    std::size_t length = sizeof(output);
+    return idn2_punycode_encode(input, 1, output, &length) +
+           idn2_punycode_decode(output, length, nullptr, &length);
+}
+END
+  # eval, because make hands these to a shell too: pkg-config escapes a space.
+  if (cd "$try_dir" && eval "$(r_config CXX) $(r_config CPPFLAGS) $1 \
+      $(r_config CXXFLAGS) try.cpp -o try $(r_config LDFLAGS) $2") \
+      >/dev/null 2>&1; then
+    linked=yes
+  else
+    linked=no
+  fi
+  rm -rf "$try_dir"
+  [ "$linked" = yes ]
+}
+
 if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists libidn2; then
-  if pkg-config --atleast-version="$LIBIDN2_MIN_VERSION" libidn2; then
+  if ! pkg-config --atleast-version="$LIBIDN2_MIN_VERSION" libidn2; then
+    echo "configure: libidn2 $(pkg-config --modversion libidn2) is older than $LIBIDN2_MIN_VERSION; using fallback punycode backend"
+  elif ! libidn2_links "$(pkg-config --cflags libidn2)" "$(pkg-config --libs libidn2)"; then
+    echo "configure: a test program doesn't build with libidn2; using fallback punycode backend"
+  else
     LIBIDN2_CFLAGS="$(pkg-config --cflags libidn2) -DPUNYCODER_USE_LIBIDN2"
     LIBIDN2_LIBS="$(pkg-config --libs libidn2)"
     echo "configure: libidn2 detected; enabling native backend"
-  else
-    echo "configure: libidn2 $(pkg-config --modversion libidn2) is older than $LIBIDN2_MIN_VERSION; using fallback punycode backend"
   fi
 else
   echo "configure: libidn2 not detected; using fallback punycode backend"

@@ -168,7 +168,7 @@ multi-script domains; those tests `skip_if` libidn2 is unavailable.
 ## Build system
 
 ```
-./configure                         # detects libidn2 via pkg-config
+./configure                         # asks pkg-config for libidn2, tries it
    └─ generates src/Makevars from src/Makevars.in
         ├─ libidn2 >= 2.3.5 found → -DPUNYCODER_USE_LIBIDN2 + link flags (Unix)
         └─ older or not found     → in-tree fallback only
