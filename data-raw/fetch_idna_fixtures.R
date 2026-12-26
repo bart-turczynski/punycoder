@@ -1,11 +1,11 @@
 #!/usr/bin/env Rscript
 #
 # Fetch Unicode's two conformance files for every Unicode version punycoder
-# ships, and vendor one copy of each per version:
+# ships, and vendor one copy of each per version under tests/testthat/fixtures/,
+# which is not installed (#13, #40), compressed with xz:
 #
-# - IdnaTestV2.txt, the UTS #46 corpus, under inst/testdata/;
-# - NormalizationTest.txt, the UAX #15 corpus, under tests/testthat/fixtures/,
-#   which is not installed (#13).
+# - IdnaTestV2.txt, the UTS #46 corpus;
+# - NormalizationTest.txt, the UAX #15 corpus.
 #
 # Run from the package root:  Rscript data-raw/fetch_idna_fixtures.R
 #
@@ -16,12 +16,12 @@
 # version, because the file NAME is identical across versions and a flat cache
 # would silently serve one version's corpus to another version's run.
 #
-# IdnaTestV2 is copied VERBATIM: the expectations are only meaningful as the
+# IdnaTestV2 is kept VERBATIM: the expectations are only meaningful as the
 # bytes Unicode published, and the parser in tests/testthat/helper-idna.R reads
-# the upstream format directly. NormalizationTest keeps its header (Unicode's
-# notice) and every row, but not the comment that spells each row out in
-# characters and names: that is two thirds of 2.8 MB per version. It is then
-# compressed with xz.
+# the upstream format directly. What `xz -dc` gives has the SHA-256 that
+# data-raw/unicode-files.sha256 lists. NormalizationTest keeps its header
+# (Unicode's notice) and every row, but not the comment that spells each row out
+# in characters and names: that is two thirds of 2.8 MB per version.
 
 # The versions to vendor: those that data-raw/generate_unicode_tables.R wrote,
 # which is also what unicode_versions() reports.
@@ -36,8 +36,16 @@ stopifnot(length(unicode_versions) > 0L)
 # derived-not-hand-written spirit as the table generator (ADR-011/ADR-012). The
 # DOTTED form is used verbatim in the filename so a test can build the path from
 # unicode_versions() with no translation step.
-fixture_path <- function(version) {
-  file.path("inst", "testdata", sprintf("IdnaTestV2-%s.txt", version))
+fixture_path <- function(name, version) {
+  file.path("tests", "testthat", "fixtures",
+            sprintf("%s-%s.txt.xz", name, version))
+}
+
+# The bytes of a vendored file, compressed.
+write_fixture <- function(bytes, dest) {
+  con <- xzfile(dest, "wb", compression = 9L)
+  on.exit(close(con))
+  writeBin(bytes, con)
 }
 
 # The IDNA directory MOVED in Unicode 17: Public/idna/<ver> became
@@ -117,11 +125,8 @@ vendor_normalization_test <- function(version, cache_dir) {
   lines <- strip_normalization_test(
     readLines(src, encoding = "bytes", warn = FALSE), version
   )
-  dest <- file.path("tests", "testthat", "fixtures",
-                    sprintf("NormalizationTest-%s.txt.xz", version))
-  con <- xzfile(dest, "wb", compression = 9L)
-  on.exit(close(con))
-  writeLines(lines, con, sep = "\n", useBytes = TRUE)
+  dest <- fixture_path("NormalizationTest", version)
+  write_fixture(charToRaw(paste0(lines, "\n", collapse = "")), dest)
   message(sprintf("wrote %s (%d lines)", dest, length(lines)))
 }
 
@@ -130,7 +135,7 @@ for (version in unicode_versions) {
   dir.create(cache_dir, showWarnings = FALSE, recursive = TRUE)
 
   src <- fetch("IdnaTestV2.txt", idna_bases(version), cache_dir)
-  dest <- fixture_path(version)
+  dest <- fixture_path("IdnaTestV2", version)
 
   # A corpus that arrives truncated or as an HTML error page would otherwise be
   # committed and then quietly weaken every conformance assertion, so sanity
@@ -141,7 +146,7 @@ for (version in unicode_versions) {
                  src, length(lines)))
   }
 
-  file.copy(src, dest, overwrite = TRUE)
+  write_fixture(readBin(src, "raw", file.size(src)), dest)
   message(sprintf("wrote %s (%d lines, %s)", dest, length(lines),
                   sub("^#\\s*", "", lines[[2L]])))
 

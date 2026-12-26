@@ -83,13 +83,12 @@ linked so both backends exist, `gdb` and `valgrind` installed, no network.
 - Native debugging:
   `R -d gdb --debugger-args='-batch -ex run -ex bt' --vanilla -e '<expr>'`
   and `R -d 'valgrind --error-exitcode=1' --vanilla -e '<expr>'`.
-- Corpora: `inst/testdata/IdnaTestV2-<version>.txt` (Unicode's UTS #46
-  conformance files, one per shipped Unicode version, loaded by
-  `tests/testthat/helper-idna.R`) and
-  `inst/testdata/rfc3492_vectors.csv`; installed under
-  `system.file("testdata", package = "punycoder")`. Not installed:
-  `tests/testthat/fixtures/NormalizationTest-<version>.txt.xz` (Unicode's NFC
-  test files, loaded by `tests/testthat/helper-nfc.R`).
+- Corpora, one per shipped Unicode version, in `tests/testthat/fixtures/`:
+  `IdnaTestV2-<version>.txt.xz` (Unicode's UTS #46 conformance files, loaded by
+  `tests/testthat/helper-idna.R`) and `NormalizationTest-<version>.txt.xz`
+  (its NFC test files, loaded by `tests/testthat/helper-nfc.R`). Installed:
+  `inst/testdata/rfc3492_vectors.csv`, under
+  `system.file("testdata", package = "punycoder")`.
 
 ## How you rate severity
 
