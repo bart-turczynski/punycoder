@@ -1,18 +1,30 @@
 # Maximum number of per-domain blocks print.punycoder_validation emits.
 .validation_print_max <- 10L
 
-# Format a count for console display with thousands separators.
+# Format a count for console display with thousands separators. A count has no
+# decimal mark, but formatC() warns when it equals `big.mark`, as it does under
+# options(OutDec = ",") (#43).
 # @keywords internal
 # @noRd
 .fmt_count <- function(n) {
-  formatC(n, big.mark = ",", format = "d")
+  formatC(n, big.mark = ",", decimal.mark = ".", format = "d")
+}
+
+# A name for console display: control characters escaped, as print() does it, so
+# that a name can't add lines to the output, and cut where it is longer than any
+# host name (#43).
+# @keywords internal
+# @noRd
+.fmt_domain <- function(x) {
+  x <- encodeString(x)
+  if (nchar(x) > 253L) paste(substr(x, 1L, 253L), "... [cut]") else x
 }
 
 # Strict flag recorded on a validation object; NA when the attribute is absent.
 # @keywords internal
 # @noRd
 .validation_strict <- function(x) {
-  strict <- attr(x, "strict")
+  strict <- attr(x, "strict", exact = TRUE)
   if (is.null(strict)) NA else strict
 }
 
@@ -27,9 +39,11 @@
 #' Print method for punycoder validation results
 #'
 #' Prints a count header followed by one block per domain, truncated to the
-#' first 10 elements. Error bullets carry the machine-readable error code in
-#' brackets; use \code{\link[=summary.punycoder_validation]{summary()}} for
-#' counts by error code across the whole vector.
+#' first 10 elements. A name is shown as \code{\link{print}} shows a string,
+#' with control characters escaped, and is cut after 253 characters. Error
+#' bullets carry the machine-readable error code in brackets; use
+#' \code{\link[=summary.punycoder_validation]{summary()}} for counts by error
+#' code across the whole vector.
 #'
 #' @param x A punycoder_validation object
 #' @param ... Additional arguments (ignored)
@@ -52,7 +66,7 @@ print.punycoder_validation <- function(x, ...) {
   ))
 
   for (i in seq_len(min(n, .validation_print_max))) {
-    cat("Domain:", x$domains[i], "\n")
+    cat("Domain:", .fmt_domain(x$domains[i]), "\n")
     cat("Valid: ", x$valid[i], "\n")
 
     if (!x$valid[i] && length(x$errors[[i]]) > 0) {
@@ -98,7 +112,8 @@ print.punycoder_validation <- function(x, ...) {
 #'   }
 #'   Input with no errors yields a zero-row data frame with the same columns.
 #'   The result carries the attributes \code{n} (number of domains),
-#'   \code{n_valid}, \code{n_invalid}, and \code{strict}.
+#'   \code{n_valid}, \code{n_invalid}, and \code{strict}. A part of it, or
+#'   several bound together, prints as a plain data frame.
 #' @seealso \code{\link{validate_domain}},
 #'   \code{\link{print.punycoder_validation}}.
 #' @examples
@@ -142,14 +157,22 @@ summary.punycoder_validation <- function(object, ...) {
 #' print(summary(validate_domain(c("example.com", "-bad.com"))))
 #' @export
 print.punycoder_validation_summary <- function(x, ...) {
+  # subset(), `[`, head() and rbind() drop the counts, or keep them where they
+  # no longer fit the rows (#43). An invalid domain has one code, so they fit
+  # when the rows add up.
+  if (!isTRUE(sum(x[["n"]]) == attr(x, "n_invalid", exact = TRUE))) {
+    print.data.frame(x)
+    return(invisible(x))
+  }
+
   cat(sprintf(
     "Punycoder validation summary (strict = %s)\n", .validation_strict(x)
   ))
   cat(sprintf(
     "%s: %s valid, %s invalid\n",
-    .fmt_domain_count(attr(x, "n")),
-    .fmt_count(attr(x, "n_valid")),
-    .fmt_count(attr(x, "n_invalid"))
+    .fmt_domain_count(attr(x, "n", exact = TRUE)),
+    .fmt_count(attr(x, "n_valid", exact = TRUE)),
+    .fmt_count(attr(x, "n_invalid", exact = TRUE))
   ))
   cat("\n")
 

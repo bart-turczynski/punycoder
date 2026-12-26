@@ -204,6 +204,48 @@ test_that("print method formats large counts with thousands separators", {
   expect_true(any(grepl("... and 1,490 more.", output, fixed = TRUE)))
 })
 
+test_that("print method shows control characters escaped and cuts long names", {
+  # Printed as it was, the first name looked like a valid domain of its own, and
+  # the second cleared the screen (#43).
+  x <- c("a.test\nValid:  TRUE\n\nDomain: b.test", "a\033[2J.test",
+         strrep("a", 254), strrep("b", 253), NA)
+  output <- capture.output(print(validate_domain(x)))
+  expect_identical(
+    grep("^Domain", output, value = TRUE),
+    paste("Domain:", c(
+      "a.test\\nValid:  TRUE\\n\\nDomain: b.test", "a\\033[2J.test",
+      paste(strrep("a", 253), "... [cut]"), strrep("b", 253), "<NA>"
+    ), "")
+  )
+  expect_identical(sum(startsWith(output, "Valid:")), 5L)
+})
+
+test_that("counts print without a warning where the decimal mark is a comma", {
+  old <- options(OutDec = ",")
+  on.exit(options(old))
+  result <- validate_domain(c("a.test", "-b.test"))
+  expect_no_warning(output <- capture.output(print(result)))
+  expect_true("2 domains: 1 valid, 1 invalid (strict = TRUE)" %in% output)
+  expect_no_warning(output <- capture.output(print(summary(result))))
+  expect_true("2 domains: 1 valid, 1 invalid" %in% output)
+})
+
+test_that("a part of a summary prints as a plain data frame", {
+  aggregate <- summary(validate_domain(c("a.test", "-b.test", "-c.test",
+                                         "c..test")))
+  # The first three drop the counts, the others keep those of the whole (#43).
+  for (part in list(subset(aggregate, n > 1), aggregate["error_code"],
+                    aggregate["n"], aggregate[aggregate$n > 1, ],
+                    head(aggregate, 0L), rbind(aggregate, aggregate))) {
+    expect_no_warning(output <- capture.output(returned <- print(part)))
+    expect_identical(returned, part)
+    expect_identical(output, capture.output(print(as.data.frame(part))))
+  }
+  # The same rows in another order are still the whole.
+  output <- capture.output(print(aggregate[2:1, ]))
+  expect_true("4 domains: 1 valid, 3 invalid" %in% output)
+})
+
 test_that("summary() aggregates error codes in descending order", {
   result <- validate_domain(c(
     "example.com", "-bad.com", "-worse.com", "bad_label.com"

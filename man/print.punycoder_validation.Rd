@@ -16,9 +16,11 @@ Invisibly returns \code{x}.
 }
 \description{
 Prints a count header followed by one block per domain, truncated to the
-first 10 elements. Error bullets carry the machine-readable error code in
-brackets; use \code{\link[=summary.punycoder_validation]{summary()}} for
-counts by error code across the whole vector.
+first 10 elements. A name is shown as \code{\link{print}} shows a string,
+with control characters escaped, and is cut after 253 characters. Error
+bullets carry the machine-readable error code in brackets; use
+\code{\link[=summary.punycoder_validation]{summary()}} for counts by error
+code across the whole vector.
 }
 \examples{
 result <- validate_domain(c("example.com", "xn--bad-label-"))
