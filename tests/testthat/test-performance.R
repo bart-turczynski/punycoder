@@ -52,8 +52,9 @@ benchmark_seconds <- function(fn, input, iterations = 5L) {
   # Warm up so lazy loading and first-touch allocation stay out of the timing.
   fn(input[seq_len(min(length(input), 128L))])
 
-  # Garbage from earlier work goes now, once. Collecting it before every timing
-  # was most of this file's running time.
+  # Garbage from earlier work goes now, once. Forcing a collection before every
+  # timing was most of this file's running time. R can still collect during one,
+  # which is one more reason to take the minimum.
   gc()
   time_batch <- function(batch) {
     cpu_seconds(for (b in seq_len(batch)) fn(input), gc_first = FALSE)
