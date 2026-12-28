@@ -14,6 +14,11 @@ variant: fleet-r-idn2
 docs_exclude:
   - _pkgdown.yml
 
+# Top-level agent files (.Rbuildignore'd; no test or cheap gate reads them) get the docs tier.
+docs_include:
+  - AGENTS.md
+  - CLAUDE.md
+
 # T0, and the start of T1. Genuine terms go in inst/WORDLIST (SEOR-mtbzfroz).
 docs_gates:
   - Rscript -e 'bad <- spelling::spell_check_package(); if (nrow(bad)) { print(bad); quit(status = 1) }'

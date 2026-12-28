@@ -102,3 +102,23 @@ These live in GitLab's project settings, so a clone does not carry them:
   reproduces the committed `README.md`. `scripts/check-toolchain.R` checks a
   local pandoc against it, so a local `build_readme()` writes what the gate
   accepts.
+
+## Build comparison gate
+
+When `src/`, `configure`, `NAMESPACE`, code in `R/` or a `DESCRIPTION` field the build reads changed, T1 also asks the merge base and the pushed commit the same questions and fails when any answer differs (`base_gates`: `scripts/compare-builds.R gate`, about 3 minutes of CPU time). When the differences are intended, read them all in `compare-builds.tsv` (the gate's last lines name the folder) and put the trailer it prints (`Changed-answers: …`) in the branch's last commit. The digest is the gate's: another machine's libidn2 can give another one.
+
+The `fleet-ci-hook-installed` pre-push hook (`scripts/check-fleet-hook.sh`) refuses every push until `.fleet-ci/pre-push --install` is installed. `AGENTS.md` and `CLAUDE.md` are listed in `.fleet-ci.yml`'s `docs_include`, so edits to them take the T0 docs tier.
+
+## A red gate on an untouched tree
+
+The gate runs in the image the fleet-ci pin names, so this machine's R
+library cannot turn it red. A dependency that moved on CRAN can: the gate
+resolves the dependencies afresh on every run. The pre-push
+`check-toolchain` hook (`scripts/check-toolchain.R`) still checks this
+machine, roxygen2 and pandoc against the pins, so that a local
+`devtools::document()` or `build_readme()` writes what the gate accepts
+(SEOR-tcytizic).
+
+If the gate is red on a tree you have not touched, say so and keep the
+evidence (`FLEET_GATE_KEEP=<dir>` keeps the container's output) rather than
+assuming your change caused it.
