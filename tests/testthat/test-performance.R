@@ -52,17 +52,29 @@ benchmark_seconds <- function(fn, input, iterations = 5L) {
   # Warm up so lazy loading and first-touch allocation stay out of the timing.
   fn(input[seq_len(min(length(input), 128L))])
 
+  # Garbage from earlier work goes now, once. Collecting it before every timing
+  # was most of this file's running time.
+  gc()
+  time_batch <- function(batch) {
+    cpu_seconds(for (b in seq_len(batch)) fn(input), gc_first = FALSE)
+  }
+
   batch <- 1L
   repeat {
-    timings <- vapply(
-      seq_len(iterations),
-      function(i) cpu_seconds(for (b in seq_len(batch)) fn(input)),
-      numeric(1)
-    )
+    # One timing is enough to see that a batch is too small. Only a batch that
+    # clears the floor is timed again.
+    fastest <- time_batch(batch)
 
-    # Minimum, not median: noise only ever adds time, so the fastest run is the
-    # closest estimate of the true cost.
-    fastest <- min(timings)
+    if (fastest >= timer_resolution_floor) {
+      # Minimum, not median: noise only ever adds time, so the fastest run is
+      # the closest estimate of the true cost.
+      again <- vapply(
+        seq_len(iterations - 1L),
+        function(i) time_batch(batch),
+        numeric(1)
+      )
+      fastest <- min(fastest, again)
+    }
 
     if (fastest >= timer_resolution_floor) {
       return(fastest / batch)

@@ -18,7 +18,7 @@ a useless `0.0250 / 0.0260` staircase. Time a batch (40 passes) per sample and
 divide the batch count back out. That turns ±40% quantization noise into ±1%.
 
 `benchmark_seconds()` in `tests/testthat/test-performance.R` does the same thing
-for the same reason: it grows the batch until it clears a 10 ms floor.
+for the same reason: it grows the batch until it clears a 50 ms floor.
 
 ## 2. Install both builds side by side; never rebuild between samples
 
