@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "punycoder_label.h"
+#include "punycoder_normalize.h"
 
 namespace punycoder {
 
@@ -259,9 +260,19 @@ std::string decode_domain(
 void check_domain(
     const std::string& domain,
     const LabelBackend& backend,
-    bool strict
+    bool strict,
+    bool idna2008
 ) {
     read_domain<Purpose::check>(domain, backend, strict);
+    if (!idna2008) return;
+    switch (check_idna2008(domain)) {
+    case Idna2008Verdict::passes:
+        return;
+    case Idna2008Verdict::disallowed_character:
+        throw PunycoderError(ErrorCode::idna2008_disallowed);
+    case Idna2008Verdict::label_rule:
+        throw PunycoderError(ErrorCode::idna2008_label);
+    }
 }
 
 }  // namespace punycoder

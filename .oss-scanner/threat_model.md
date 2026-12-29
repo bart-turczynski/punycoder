@@ -21,7 +21,7 @@ strings marked `latin1`/`bytes`; R strings cannot contain NUL):
   Returns lowercase ASCII or `NA`; never throws on invalid data. `rurl` calls
   it with all three flags `FALSE` as well as with the defaults, so the relaxed
   paths are reachable from URL input.
-- `validate_domain(x, strict)`, `is_punycode(x)`, `is_idn(x)`.
+- `validate_domain(x, strict, idna2008)`, `is_punycode(x)`, `is_idn(x)`.
 - Internal but callable: `punycoder:::.compare_backends(x, mode)` runs the
   same input through both Punycode backends.
 

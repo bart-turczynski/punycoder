@@ -99,6 +99,11 @@ struct LabelRules {
     bool any_ascii;
 };
 
+// By range, not with <cctype>, which follows the locale.
+inline char ascii_lower(char c) {
+    return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+}
+
 bool starts_with_xn_prefix(const std::string& label);
 
 // Decodes an A-label, a label that starts_with_xn_prefix().

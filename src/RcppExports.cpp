@@ -33,13 +33,14 @@ BEGIN_RCPP
 END_RCPP
 }
 // validate_domain_cpp
-Rcpp::List validate_domain_cpp(Rcpp::CharacterVector domains, bool strict);
-RcppExport SEXP _punycoder_validate_domain_cpp(SEXP domainsSEXP, SEXP strictSEXP) {
+Rcpp::List validate_domain_cpp(Rcpp::CharacterVector domains, bool strict, bool idna2008);
+RcppExport SEXP _punycoder_validate_domain_cpp(SEXP domainsSEXP, SEXP strictSEXP, SEXP idna2008SEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type domains(domainsSEXP);
     Rcpp::traits::input_parameter< bool >::type strict(strictSEXP);
-    rcpp_result_gen = Rcpp::wrap(validate_domain_cpp(domains, strict));
+    Rcpp::traits::input_parameter< bool >::type idna2008(idna2008SEXP);
+    rcpp_result_gen = Rcpp::wrap(validate_domain_cpp(domains, strict, idna2008));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -129,7 +130,7 @@ END_RCPP
 static const R_CallMethodDef CallEntries[] = {
     {"_punycoder_puny_encode_cpp", (DL_FUNC) &_punycoder_puny_encode_cpp, 2},
     {"_punycoder_puny_decode_cpp", (DL_FUNC) &_punycoder_puny_decode_cpp, 2},
-    {"_punycoder_validate_domain_cpp", (DL_FUNC) &_punycoder_validate_domain_cpp, 2},
+    {"_punycoder_validate_domain_cpp", (DL_FUNC) &_punycoder_validate_domain_cpp, 3},
     {"_punycoder_backend_info_cpp", (DL_FUNC) &_punycoder_backend_info_cpp, 0},
     {"_punycoder_compare_backends_cpp", (DL_FUNC) &_punycoder_compare_backends_cpp, 3},
     {"_punycoder_host_normalize_cpp", (DL_FUNC) &_punycoder_host_normalize_cpp, 2},

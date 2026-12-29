@@ -31,6 +31,8 @@ enum class ErrorCode {
     looks_like_url,
     encoded_label_too_long,
     label_length_limit,
+    idna2008_disallowed,
+    idna2008_label,
     backend_failure
 };
 
@@ -63,13 +65,15 @@ struct LabelBackend;  // punycoder_label.h
 // name it refuses, a URL among them. encode_domain() and decode_domain() back
 // puny_encode() and puny_decode() and apply no DNS length limit.
 // check_domain() backs validate_domain(): under `strict` it applies the DNS
-// limits, and it returns when the name is valid.
+// limits, and it returns when the name is valid. `idna2008`, which needs
+// `strict`, adds check_idna2008() (punycoder_normalize.h) for a name that passes.
 std::string encode_domain(
     const std::string& domain, const LabelBackend& backend, bool strict);
 std::string decode_domain(
     const std::string& domain, const LabelBackend& backend, bool strict);
 void check_domain(
-    const std::string& domain, const LabelBackend& backend, bool strict);
+    const std::string& domain, const LabelBackend& backend, bool strict,
+    bool idna2008);
 
 }  // namespace punycoder
 

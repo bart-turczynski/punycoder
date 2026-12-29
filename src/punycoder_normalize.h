@@ -66,6 +66,25 @@ struct NormalizeOptions {
 HostNormalizeResult host_normalize_one(const std::string& input,
                                        const NormalizeOptions& opts);
 
+// What the lookup rules of IDNA2008 say of a name.
+enum class Idna2008Verdict {
+    passes,
+    disallowed_character,  // DISALLOWED or UNASSIGNED (RFC 5892)
+    label_rule             // another rule of RFC 5891 section 5.4
+};
+
+// The rules of RFC 5891 section 5.4 for every label with a non-ASCII character,
+// given in Unicode or as an A-label: no DISALLOWED or UNASSIGNED character, NFC,
+// no "--" in the third and fourth position, no combining mark at the start, the
+// joiner rules and the Bidi rule. They are those of host_normalize_one(), but
+// nothing is mapped first. The CONTEXTO rules, which lookup may leave out, are
+// not tested. ASCII labels are not tested.
+//
+// `domain` is a name that check_domain() has passed with `strict`, so its
+// A-labels decode and are canonical. The answer is that of the first label at
+// fault; the Bidi rule, which is about the whole name, comes last.
+Idna2008Verdict check_idna2008(const std::string& domain);
+
 }  // namespace punycoder
 
 #endif  // PUNYCODER_NORMALIZE_H

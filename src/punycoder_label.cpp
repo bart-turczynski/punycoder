@@ -4,15 +4,6 @@
 
 namespace punycoder {
 
-namespace {
-
-// By range, not with <cctype>, which follows the locale.
-char ascii_lower(char c) {
-    return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-}
-
-}  // namespace
-
 Decoded read_alabel(const std::string& alabel, const LabelRules& rules) {
     if (alabel.size() > rules.max_length) {
         return ErrorCode::label_length_limit;

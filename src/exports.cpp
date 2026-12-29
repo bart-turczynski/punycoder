@@ -174,7 +174,8 @@ Rcpp::CharacterVector puny_decode_cpp(Rcpp::CharacterVector domains, bool strict
 }
 
 // [[Rcpp::export(rng = false)]]
-Rcpp::List validate_domain_cpp(Rcpp::CharacterVector domains, bool strict = true) {
+Rcpp::List validate_domain_cpp(Rcpp::CharacterVector domains, bool strict = true,
+                               bool idna2008 = false) {
     R_xlen_t n = domains.size();
     Rcpp::LogicalVector valid(n);
     Rcpp::List errors(n);
@@ -193,7 +194,7 @@ Rcpp::List validate_domain_cpp(Rcpp::CharacterVector domains, bool strict = true
         std::string domain = Rcpp::as<std::string>(domains[i]);
 
         try {
-            punycoder::check_domain(domain, backend, strict);
+            punycoder::check_domain(domain, backend, strict, idna2008);
             valid[i] = true;
             errors[i] = Rcpp::CharacterVector::create();
             error_codes[i] = Rcpp::CharacterVector::create();

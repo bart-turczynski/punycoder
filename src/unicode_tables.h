@@ -60,6 +60,10 @@ inline bool nfc_inert(uint32_t cp) { return cp < 0x300; }
 // mapping). Unlisted code points are disallowed.
 IdnaStatus idna_lookup(uint32_t cp, const uint32_t *&map, uint32_t &len);
 
+// True if IDNA2008 allows cp: PVALID, CONTEXTJ or CONTEXTO in RFC 5892, not
+// DISALLOWED or UNASSIGNED. U+002E, the label separator, counts as allowed.
+bool idna2008_allows(uint32_t cp);
+
 // True if cp has general category Mn, Mc, or Me (UTS-46 rule V6).
 bool is_combining_mark(uint32_t cp);
 

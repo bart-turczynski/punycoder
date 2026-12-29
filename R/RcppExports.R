@@ -9,8 +9,8 @@ puny_decode_cpp <- function(domains, strict = TRUE) {
     .Call(`_punycoder_puny_decode_cpp`, domains, strict)
 }
 
-validate_domain_cpp <- function(domains, strict = TRUE) {
-    .Call(`_punycoder_validate_domain_cpp`, domains, strict)
+validate_domain_cpp <- function(domains, strict = TRUE, idna2008 = FALSE) {
+    .Call(`_punycoder_validate_domain_cpp`, domains, strict, idna2008)
 }
 
 backend_info_cpp <- function() {
