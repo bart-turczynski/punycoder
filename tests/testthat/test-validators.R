@@ -417,6 +417,16 @@ test_that("the characters of a non-ASCII label are not checked", {
   expect_identical(host_normalize(x), c(rep(NA, 7L), "xn--fsq.test"))
 })
 
+test_that("a symbol is valid in Unicode", {
+  # RFC 5892 disallows U+2603; the help says that it is accepted here (#50).
+  expect_true(validate_domain("\u2603.de", strict = TRUE)$valid)
+})
+
+test_that("a symbol is valid in its xn-- form", {
+  expect_true(validate_domain("xn--n3h.de", strict = TRUE)$valid)
+  expect_identical(puny_encode("\u2603.de"), "xn--n3h.de")
+})
+
 test_that("an A-label in capitals is as valid as in lowercase", {
   # RFC 5891 section 3.1: A-labels are compared as case-insensitive ASCII (#33).
   x <- c("xn--p1ai", "XN--P1AI", "Xn--p1AI", "XN--BCHER-KVA.EXAMPLE")
@@ -571,4 +581,140 @@ test_that("strict = FALSE does not check DNS lengths", {
   )
   expect_false(any(validate_domain(long, strict = TRUE)$valid))
   expect_true(all(validate_domain(long, strict = FALSE)$valid))
+})
+
+# validate_domain(idna2008 = TRUE): the lookup rules of RFC 5891 section 5.4 for
+# each label with a non-ASCII character, in either spelling (#50).
+idna2008_codes <- function(x) {
+  result <- validate_domain(x, idna2008 = TRUE)
+  codes <- vapply(result$error_codes, paste, "", collapse = ";")
+  testthat::expect_identical(result$valid, codes == "")
+  codes
+}
+
+# The names in Unicode and in their xn-- form, which must get the same answer.
+expect_idna2008 <- function(x, code) {
+  encoded <- puny_encode(x)
+  testthat::expect_true(all(is_punycode(encoded)))
+  testthat::expect_identical(validate_domain(x)$valid, rep(TRUE, length(x)))
+  testthat::expect_identical(idna2008_codes(x), rep(code, length(x)))
+  testthat::expect_identical(idna2008_codes(encoded), rep(code, length(x)))
+}
+
+test_that("idna2008 = TRUE refuses characters that IDNA2008 disallows", {
+  # A symbol, an emoji, a capital, a fullwidth letter, a zero-width space, an
+  # ideographic full stop, an unassigned and a private-use code point, and the
+  # one character that Unicode's table marks XV8, not NV8.
+  expect_idna2008(
+    c("\u2603.de", "i\u2764.ws", "B\u00dcCHER.de", "\uff41.de", "a\u200bb.de",
+      "\u4f8b\u3002test", "\u0378.de", "\ue000.de", "\u19da.de"),
+    "idna2008_disallowed"
+  )
+  # An ASCII capital in a label with a non-ASCII character. Its xn-- form is
+  # the same A-label as that of the lowercase name.
+  expect_identical(idna2008_codes("B\u00fccher.de"), "idna2008_disallowed")
+  expect_identical(idna2008_codes(c("xn--Bcher-kva.de", "XN--BCHER-KVA.DE")),
+                   c("", ""))
+  # Mapped first, the names that only need mapping pass.
+  mapped <- host_normalize(c("B\u00dcCHER.de", "\uff41.de", "\u2603.de"))
+  expect_identical(idna2008_codes(mapped), c("", "", "idna2008_disallowed"))
+  result <- validate_domain("\u2603.de", idna2008 = TRUE)
+  expect_false(result$valid)
+  expect_match(result$errors[[1]], "IDNA2008 does not allow")
+})
+
+test_that("idna2008 = TRUE accepts names that IDNA2008 allows", {
+  expect_idna2008(
+    c("b\u00fccher.de", "stra\u00dfe.de", "\u03b2\u03cc\u03bb\u03bf\u03c2.com",
+      "\u043c\u043e\u0441\u043a\u0432\u0430.\u0440\u0444", "\u4f8b\u5b50.test",
+      "\u05d0\u05d1.test", "b\u00fccher.de."),
+    ""
+  )
+  # CONTEXTO rules are not tested: a middle dot belongs between two l.
+  expect_idna2008(c("l\u00b7l.cat", "a\u00b7b.cat"), "")
+})
+
+test_that("idna2008 = TRUE applies the joiner rules", {
+  # Joiners after a virama, and a non-joiner between joining letters.
+  expect_idna2008(
+    c("\u0915\u094d\u200d\u0937.in", "\u0915\u094d\u200c\u0937.in",
+      "\u0628\u200c\u0628.ir"),
+    ""
+  )
+  expect_idna2008(c("a\u200db.de", "a\u200cb.de", "\u0915\u200d\u0937.in"),
+                  "idna2008_label")
+})
+
+test_that("idna2008 = TRUE applies the other label rules", {
+  # Not NFC, a leading mark, and hyphens in the third and fourth position.
+  expect_idna2008(
+    c("a\u0308.de", "\u0301a.de", "ab--\u00fc.de", "\u00fcb--c.de"),
+    "idna2008_label"
+  )
+  expect_identical(idna2008_codes("xn--\u00fc"), "idna2008_label")
+  expect_match(validate_domain("a\u0308.de", idna2008 = TRUE)$errors[[1]],
+               "breaks a rule of IDNA2008")
+  # A disallowed character is reported before the other rules of its label, and
+  # the first label at fault before a later one.
+  expect_identical(
+    idna2008_codes(c("\u0301\u2603.de", "\u0301a.\u2603", "\u2603.\u0301a")),
+    c("idna2008_disallowed", "idna2008_label", "idna2008_disallowed")
+  )
+})
+
+test_that("idna2008 = TRUE applies the Bidi rule", {
+  # A digit first, a Latin letter in a right-to-left label, two kinds of digits.
+  expect_idna2008(
+    c("1\u05d0.de", "\u05d0a.de", "\u05d01\u0661\u05d0.de"), "idna2008_label"
+  )
+  # The rule counts only where some label is right-to-left (RFC 5893 section
+  # 1.4), which the last one can show. Labels in ASCII are not tested.
+  expect_idna2008(c("1\u00e9.de", "1a.\u05d0"), "")
+  expect_idna2008("1\u00e9.\u05d0", "idna2008_label")
+})
+
+test_that("idna2008 = TRUE changes no answer about an ASCII or a bad name", {
+  x <- c("example.com", "EXAMPLE.com.", "ab--c.de", "1.2.3.4", NA, "", "a..b",
+         "-a.de", "a_b.de", "a/b", strrep("a", 64), "xn--z",
+         "\u2603..de", "\u2603.a_b", raw_utf8(0xFF), raw_utf8(0xC3, 0x61))
+  expect_identical(validate_domain(x, idna2008 = TRUE), validate_domain(x))
+  expect_identical(validate_domain(character(), idna2008 = TRUE),
+                   validate_domain(character()))
+  # Without the argument, and with FALSE.
+  x <- c(x, "\u2603.de", "1\u05d0.de")
+  expect_identical(validate_domain(x, idna2008 = FALSE), validate_domain(x))
+})
+
+test_that("idna2008 must be a flag, and needs strict = TRUE", {
+  for (bad in list(NA, "yes", 1, c(TRUE, TRUE), NULL)) {
+    expect_error(validate_domain("a.de", idna2008 = bad),
+                 "idna2008 must be TRUE or FALSE")
+  }
+  expect_error(validate_domain("a.de", strict = FALSE, idna2008 = TRUE),
+               "idna2008 = TRUE requires strict = TRUE")
+  old <- options(punycoder.strict = FALSE)
+  on.exit(options(old))
+  expect_error(validate_domain("a.de", idna2008 = TRUE), "punycoder.strict")
+  expect_true(validate_domain("a.de", TRUE, TRUE)$valid)
+  # A class whose `!` says something else doesn't get around it.
+  registerS3method("!", "contrary_flag", function(x) FALSE,
+                   envir = asNamespace("base"))
+  contrary <- structure(FALSE, class = "contrary_flag")
+  expect_error(validate_domain("a_b", strict = contrary, idna2008 = TRUE),
+               "requires strict = TRUE")
+})
+
+test_that("idna2008 = TRUE and host_normalize() share the label rules", {
+  # Without a disallowed character nothing is mapped, so where each label holds
+  # a non-ASCII character and the name is in NFC, both give one verdict.
+  x <- idna_v2_corpus(normalization_profile_info()$unicode_version)
+  x <- x[validate_domain(x)$valid]
+  x <- x[idna2008_codes(x) != "idna2008_disallowed" & .nfc(x) == x]
+  x <- x[vapply(strsplit(x, ".", fixed = TRUE), function(labels) {
+    all(is_idn(labels) | is_punycode(labels))
+  }, NA)]
+  accepted <- idna2008_codes(x) == ""
+  expect_gt(sum(accepted), 100L)
+  expect_gt(sum(!accepted), 100L)
+  expect_identical(accepted, !is.na(host_normalize(x)))
 })

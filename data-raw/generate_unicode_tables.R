@@ -74,14 +74,13 @@ guard <- "PUNYCODER_UNICODE_TABLES_H"
 # ---------------------------------------------------------------------------
 # Loading: load_version() reads the files of one Unicode version.
 # ---------------------------------------------------------------------------
-fetch <- function(name, base, version) {
+fetch <- function(name, base, version, urls = sprintf("%s/%s", base, name)) {
   cache_dir <- file.path("data-raw", ".ucd-cache", version)
   dir.create(cache_dir, showWarnings = FALSE, recursive = TRUE)
   dest <- file.path(cache_dir, name)
   if (!file.exists(dest)) {
     ok <- FALSE
-    for (b in base) {
-      url <- sprintf("%s/%s", b, name)
+    for (url in urls) {
       message("downloading ", url)
       ok <- tryCatch({
         utils::download.file(url, dest, mode = "wb", quiet = TRUE)
@@ -94,7 +93,7 @@ fetch <- function(name, base, version) {
       unlink(dest)
     }
     if (!ok) {
-      stop(sprintf("could not fetch %s from any of: %s", name, toString(base)))
+      stop(sprintf("could not fetch %s from any of: %s", name, toString(urls)))
     }
   }
   readLines(dest, encoding = "UTF-8", warn = FALSE)
@@ -119,8 +118,8 @@ idna_bases <- function(version) {
 hex <- function(x) strtoi(x, 16L)
 
 # The rows of a data file as trimmed fields, without comments and blank lines.
-read_rows <- function(name, base, version) {
-  lines <- trimws(sub("#.*$", "", fetch(name, base, version), perl = TRUE))
+read_rows <- function(name, base, version, ...) {
+  lines <- trimws(sub("#.*$", "", fetch(name, base, version, ...), perl = TRUE))
   lapply(strsplit(lines[nzchar(lines)], ";", fixed = TRUE), trimws)
 }
 
@@ -139,6 +138,22 @@ coalesce <- function(lo, hi, value) {
   first <- c(TRUE, !joins)
   last <- c(!joins, TRUE)
   data.frame(lo = lo[first], hi = hi[last], value = value[first])
+}
+
+max_cp <- 0x10FFFFL
+n_cp <- max_cp + 1L
+
+# One value per code point in [0, max_cp], expanded from [lo, hi] = value rows.
+value_space <- function(lo, hi, value, default) {
+  v <- rep(default, n_cp)
+  for (i in seq_along(lo)) v[(lo[i]:hi[i]) + 1L] <- value[i]
+  v
+}
+
+# Whether two of the ranges [lo, hi] share a code point.
+overlap <- function(lo, hi) {
+  o <- order(lo)
+  any(lo[o][-1L] <= hi[o][-length(hi)])
 }
 
 # UnicodeData.txt: canonical combining class (field 3), canonical decomposition
@@ -250,21 +265,80 @@ status_code <- c(
   valid = 0L, ignored = 1L, mapped = 2L, deviation = 3L, disallowed = 4L
 )
 
+#
+# The fourth field, NV8 or XV8, marks a valid character that IDNA2008 (RFC 5892)
+# doesn't allow, such as a symbol. validate_domain(idna2008 = TRUE) reads it.
 read_idna_table <- function(version) {
   rows <- read_rows("IdnaMappingTable.txt", idna_bases(version), version)
   ranges <- vapply(rows, function(segs) parse_range(segs[[1]]), integer(2))
   ord <- order(ranges[1L, ])
-  list(
+  mark <- vapply(rows, function(segs) {
+    if (length(segs) < 4L) "" else segs[[4]]
+  }, character(1))
+  status <- vapply(rows, function(segs) segs[[2]], character(1))
+  if (!all(status %in% names(status_code))) {
+    stop("unknown UTS #46 status: ", setdiff(status, names(status_code))[[1]])
+  }
+  if (!all(mark %in% c("", "NV8", "XV8")) ||
+        any(status[nzchar(mark)] != "valid")) {
+    stop("IdnaMappingTable.txt: an unknown fourth field, or one on a row that ",
+         "is not valid")
+  }
+  out <- list(
     idna_lo = ranges[1L, ord],
     idna_hi = ranges[2L, ord],
-    idna_status = vapply(
-      rows, function(segs) status_code[[segs[[2]]]], integer(1)
-    )[ord],
+    idna_status = unname(status_code[status])[ord],
     idna_map = lapply(rows, function(segs) {
       if (length(segs) < 3L || !nzchar(segs[[3]])) return(integer(0))
       hex(strsplit(segs[[3]], " ", fixed = TRUE)[[1]])
-    })[ord]
+    })[ord],
+    idna_not_2008 = nzchar(mark)[ord]
   )
+  check_idna2008(out, version)
+  out
+}
+
+# Whether IDNA2008 allows a character: valid or deviation, and no fourth field.
+in_idna2008 <- function(u) {
+  u$idna_status %in% status_code[c("valid", "deviation")] & !u$idna_not_2008
+}
+
+# Stops unless that is what Unicode's own table of the RFC 5892 categories says,
+# for every code point: PVALID, CONTEXTJ or CONTEXTO, and neither DISALLOWED nor
+# UNASSIGNED. The one difference is the full stop, which separates labels: it is
+# valid in UTS #46. Stops too when a character other than the two joiners is
+# CONTEXTJ, for the C++ knows the rules of those two only.
+check_idna2008 <- function(u, version) {
+  rows <- read_rows(
+    "Idna2008.txt", version = version, urls = c(
+      sprintf("%s/Idna2008.txt", idna_bases(version)[[1L]]),
+      sprintf("https://www.unicode.org/Public/idna/idna2008derived/%s",
+              sprintf("Idna2008-%s.txt", version))
+    )
+  )
+  ranges <- vapply(rows, function(segs) parse_range(segs[[1]]), integer(2))
+  category <- vapply(rows, function(segs) segs[[2]], character(1))
+  known <- c("PVALID", "CONTEXTJ", "CONTEXTO", "DISALLOWED", "UNASSIGNED")
+  if (!all(category %in% known)) {
+    stop("unknown IDNA2008 category: ", setdiff(category, known)[[1]])
+  }
+  # Else a row could hide another one in value_space().
+  if (overlap(ranges[1L, ], ranges[2L, ]) || overlap(u$idna_lo, u$idna_hi)) {
+    stop("Unicode ", version, ": the rows of an IDNA file overlap")
+  }
+  listed <- value_space(ranges[1L, ], ranges[2L, ], category, NA_character_)
+  if (!identical(which(listed == "CONTEXTJ") - 1, c(0x200C, 0x200D))) {
+    stop("Unicode ", version, ": not U+200C and U+200D are CONTEXTJ")
+  }
+  derived <- value_space(u$idna_lo, u$idna_hi, in_idna2008(u), FALSE)
+  differs <- is.na(listed) | derived != (listed %in% known[1:3])
+  off <- which(differs) - 1L
+  if (!identical(off, 0x2EL)) {
+    stop(sprintf(paste0(
+      "Unicode %s: IdnaMappingTable.txt and Idna2008.txt should differ on ",
+      "U+002E only, and do on: %s"
+    ), version, toString(sprintf("U+%04X", head(off, 10L)))))
+  }
 }
 
 # Bidi_Class (extracted/DerivedBidiClass.txt) for RFC 5893 CheckBidi and
@@ -317,9 +391,6 @@ load_version <- function(version) {
 # that load_version() gives it: ccc_ranges, idna_lo and so on.
 newest <- load_version(unicode_version)
 invisible(list2env(newest, environment()))
-
-max_cp <- 0x10FFFFL
-n_cp <- max_cp + 1L
 
 covers_ascii <- function(lo) min(lo) < 0x80L
 
@@ -377,13 +448,6 @@ idna_off <- cumsum(idna_len) - idna_len
 # the way the four above are -- but it can be a trie on ONE element of the pair
 # with a short scan behind it, which is what it now is (PUNY-mbzhgbta, below).
 # ---------------------------------------------------------------------------
-
-# One value per code point in [0, max_cp], expanded from [lo, hi] = value rows.
-value_space <- function(lo, hi, value, default) {
-  v <- rep(default, n_cp)
-  for (i in seq_along(lo)) v[(lo[i]:hi[i]) + 1L] <- value[i]
-  v
-}
 
 # Narrowest unsigned C type that holds every value in x. Derived rather than
 # hand-picked so a version bump that outgrows a width widens the emitted type
@@ -486,6 +550,10 @@ decomp_trie <- build_trie("canonical decomposition", decomp_space, 0L)
 # the value id in hand the range table itself is dead, and dropping it is why
 # this change makes the shared object smaller rather than larger.
 #
+# A valid character that IDNA2008 doesn't allow gets a value of its own, though
+# it answers idna_lookup() like any other valid one: idna2008_allows() knows it
+# by its id, IDNA_NOT_2008.
+#
 # The trailing synthetic entry is the value an UNLISTED code point takes
 # (disallowed, no mapping). This table happens to cover the whole code space,
 # but the default is derived rather than assumed so it stays correct if a
@@ -494,7 +562,7 @@ idna_key <- c(
   ifelse(
     idna_len > 0L,
     sprintf("%d:%d:%d", idna_status, idna_off, idna_len),
-    sprintf("%d:-", idna_status)
+    sprintf("%d:-%s", idna_status, ifelse(idna_not_2008, "not 2008", ""))
   ),
   sprintf("%d:-", status_code[["disallowed"]])
 )
@@ -504,6 +572,14 @@ idna_value_off <- c(ifelse(idna_len > 0L, idna_off, 0L), 0L)[idna_uniq]
 idna_value_len <- c(idna_len, 0L)[idna_uniq]
 idna_value_of <- match(idna_key, idna_key[idna_uniq]) - 1L
 idna_default <- idna_value_of[[length(idna_value_of)]]
+idna_not_2008_id <- unique(
+  idna_value_of[seq_along(idna_lo)][idna_not_2008]
+)
+if (length(idna_not_2008_id) != 1L ||
+      !all(idna_not_2008[idna_value_of[seq_along(idna_lo)] ==
+                           idna_not_2008_id])) {
+  stop("the valid characters that IDNA2008 doesn't allow need one value id")
+}
 
 idna_trie <- build_trie(
   "UTS-46 mapping",
@@ -652,7 +728,8 @@ if (length(bad_b)) {
 unlisted <- list(
   "combining class" = 0L, "combining mark" = 0L, Bidi_Class = 0L,
   Joining_Type = 0L, NFC_Quick_Check = 0L, "canonical decomposition" = "",
-  "canonical composition" = "", "UTS #46 status and mapping" = "4:"
+  "canonical composition" = "", "UTS #46 status and mapping" = "4:",
+  "IDNA2008 status" = FALSE
 )
 
 # Those properties for one version, each as one value per code point. An
@@ -672,7 +749,8 @@ facts <- function(u) {
     at(as.integer(names(u$full_decomp)), text(u$full_decomp)),
     at(u$comp_c, paste(u$comp_a, u$comp_b)),
     value_space(u$idna_lo, u$idna_hi,
-                paste0(u$idna_status, ":", text(u$idna_map)), "4:")
+                paste0(u$idna_status, ":", text(u$idna_map)), "4:"),
+    value_space(u$idna_lo, u$idna_hi, in_idna2008(u), FALSE)
   )
   names(out) <- names(unlisted)
   out
@@ -945,6 +1023,10 @@ inline bool nfc_inert(uint32_t cp) { return cp < %s; }
 // mapping). Unlisted code points are disallowed.
 IdnaStatus idna_lookup(uint32_t cp, const uint32_t *&map, uint32_t &len);
 
+// True if IDNA2008 allows cp: PVALID, CONTEXTJ or CONTEXTO in RFC 5892, not
+// DISALLOWED or UNASSIGNED. U+002E, the label separator, counts as allowed.
+bool idna2008_allows(uint32_t cp);
+
 // True if cp has general category Mn, Mc, or Me (UTS-46 rule V6).
 bool is_combining_mark(uint32_t cp);
 
@@ -1119,6 +1201,15 @@ src <- c(
   },
   emit_trie("IDNA_TRIE", idna_trie),
   sprintf("const uint32_t IDNA_UNLISTED = %d;", idna_default),
+  "// The value of the valid characters that IDNA2008 doesn't allow.",
+  sprintf("const uint32_t IDNA_NOT_2008 = %d;", idna_not_2008_id),
+  "",
+  "inline uint32_t idna_value_id(uint32_t cp) {",
+  sprintf("  if (%s) {", trie_in_range("IDNA_TRIE", idna_trie)),
+  sprintf("    return %s;", trie_call("IDNA_TRIE")),
+  "  }",
+  "  return IDNA_UNLISTED;",
+  "}",
   "",
   "// --- NFC_Quick_Check (UAX #15, two-stage trie) ---",
   "// Yes is the default and covers nearly the whole code space, so nearly",
@@ -1184,14 +1275,17 @@ src <- c(
   "}",
   "",
   "IdnaStatus idna_lookup(uint32_t cp, const uint32_t *&map, uint32_t &len) {",
-  "  uint32_t id = IDNA_UNLISTED;",
-  sprintf("  if (%s) {", trie_in_range("IDNA_TRIE", idna_trie)),
-  sprintf("    id = %s;", trie_call("IDNA_TRIE")),
-  "  }",
-  "  const IdnaValue &v = IDNA_VALUES[id];",
+  "  const IdnaValue &v = IDNA_VALUES[idna_value_id(cp)];",
   "  len = v.len;",
   "  map = v.len ? &IDNA_MAP_DATA[v.off] : nullptr;",
   "  return static_cast<IdnaStatus>(v.status);",
+  "}",
+  "",
+  "bool idna2008_allows(uint32_t cp) {",
+  "  const uint32_t id = idna_value_id(cp);",
+  "  if (id == IDNA_NOT_2008) return false;",
+  "  const auto status = static_cast<IdnaStatus>(IDNA_VALUES[id].status);",
+  "  return status == IdnaStatus::valid || status == IdnaStatus::deviation;",
   "}",
   "",
   "NfcQuickCheck nfc_quick_check(uint32_t cp) {",

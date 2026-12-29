@@ -383,4 +383,39 @@ HostNormalizeResult host_normalize_one(const std::string& input,
     return {true, std::move(result)};
 }
 
+Idna2008Verdict check_idna2008(const std::string& domain) {
+    const NormalizeOptions opts;  // the default profile: every rule is on
+    const LabelRules rules = label_rules(opts);
+    BidiCheck bidi(*opts.unicode_version);
+    std::size_t start = 0;
+    while (start < domain.size()) {
+        const std::size_t end = std::min(domain.find('.', start), domain.size());
+        std::string text(domain, start, end - start);
+        start = end + 1;
+
+        std::vector<uint32_t> label = utf8_to_codepoints(text);
+        if (!has_non_ascii(label)) {
+            if (!starts_with_xn_prefix(text)) continue;
+            // An A-label counts in lowercase (RFC 5891 section 5.3): the
+            // capitals of "XN--BCHER-KVA" are not capitals of its U-label.
+            std::transform(text.begin(), text.end(), text.begin(), ascii_lower);
+            Decoded decoded = read_alabel(text, rules);
+            // check_domain() has decoded it before.
+            if (!decoded.ok) return Idna2008Verdict::label_rule;  // # nocov
+            label = std::move(decoded.value);
+        }
+
+        if (has_later_character(label, *opts.unicode_version) ||
+            !std::all_of(label.begin(), label.end(), ucd::idna2008_allows)) {
+            return Idna2008Verdict::disallowed_character;
+        }
+        // As if decoded, for a label that is not mapped can fail each rule.
+        if (!validate_label(label, true, opts)) {
+            return Idna2008Verdict::label_rule;
+        }
+        bidi.add(label);
+    }
+    return bidi.passes() ? Idna2008Verdict::passes : Idna2008Verdict::label_rule;
+}
+
 }  // namespace punycoder

@@ -94,7 +94,7 @@ dependencies, so stale `.o` files cause silent ABI skew.
 | `punycoder_label.cpp` | `read_alabel`, `is_canonical_alabel`, `write_alabel`: the rules for `xn--` labels, for the normalizer and the domain layer alike; `LabelRules` and whether a caller asks `is_canonical_alabel` are where the two differ (ADR-020). Code points in, refusals as values. |
 | `exports.cpp` | Rcpp boundary: NA/strict policy, error prefixes, introspection. |
 | `punycoder_domain.cpp` | `encode_domain`, `decode_domain`, `check_domain` over one routine for a label, `append_label`: length, hyphen and character rules, `strict`; the URL check. |
-| `punycoder_normalize.cpp` / `.h` | `host_normalize_one`: the UTS #46 pipeline. |
+| `punycoder_normalize.cpp` / `.h` | `host_normalize_one`: the UTS #46 pipeline; `check_idna2008`: its label rules without the mapping, for `validate_domain(idna2008 = TRUE)`. |
 | `punycoder_nfc.cpp` / `.h` | Unicode NFC (UAX #15) used by the normalizer. |
 | `punycoder_backend.cpp` | `select_label_backend` + the `libidn2` adapter (all `#ifdef PUNYCODER_USE_LIBIDN2` live here). |
 | `punycoder_algorithm.cpp` | The in-tree RFC 3492 encoder/decoder (fallback). |

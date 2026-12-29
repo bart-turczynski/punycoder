@@ -64,6 +64,11 @@ std::string format_error(ErrorCode code, const char* detail) {
         return "Encoded punycode label exceeds 63 characters";
     case ErrorCode::label_length_limit:
         return "Domain label exceeds maximum supported length";
+    case ErrorCode::idna2008_disallowed:
+        return "Domain label has a character that IDNA2008 does not allow";
+    case ErrorCode::idna2008_label:
+        return "Domain label breaks a rule of IDNA2008 (NFC, hyphens in "
+               "positions 3 and 4, leading mark, joiners or Bidi)";
     case ErrorCode::backend_failure:
         if (*detail != '\0') {
             return detail;
@@ -130,6 +135,10 @@ const char* error_code_name(ErrorCode code) noexcept {
         return "encoded_label_too_long";
     case ErrorCode::label_length_limit:
         return "label_length_limit";
+    case ErrorCode::idna2008_disallowed:
+        return "idna2008_disallowed";
+    case ErrorCode::idna2008_label:
+        return "idna2008_label";
     // # nocov start
     // backend_failure is caught by the default backend and retried as fallback
     // rather than surfaced through validate_domain's error_code_name path.

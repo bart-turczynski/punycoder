@@ -219,7 +219,7 @@ Rscript -e 'h <- punycoder::host_normalize(commandArgs(TRUE)); cat(h[!is.na(h)],
 
 - **Reliable Encoding/Decoding**: RFC 3492 compliant punycode conversion
 - **High Performance**: Vectorized operations for processing large datasets
-- **Validation**: Checks the form of a name and says which rule it breaks. `validate_domain()` doesn’t check which non-ASCII characters a name holds; `host_normalize()` does
+- **Validation**: Checks the form of a name and says which rule it breaks. By default, `validate_domain()` doesn’t check which non-ASCII characters a name holds; with `idna2008 = TRUE` it does by IDNA2008, and `host_normalize()` by UTS \#46
 - **Flexible Backend**: Automatically uses `libidn2` when available, with a built-in fallback backend
 
 ## Use Cases

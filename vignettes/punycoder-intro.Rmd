@@ -36,7 +36,7 @@ International domain names containing Unicode characters (like café.com or мо
 
 - **Reliable encoding/decoding** following RFC 3492 standards
 - **High performance** for large datasets
-- **Validation** that says which rule a name breaks. `validate_domain()` doesn't check which non-ASCII characters a name holds; `host_normalize()` does
+- **Validation** that says which rule a name breaks. By default, `validate_domain()` doesn't check which non-ASCII characters a name holds; with `idna2008 = TRUE` it does by IDNA2008, and `host_normalize()` by UTS #46
 
 ## Basic Usage
 

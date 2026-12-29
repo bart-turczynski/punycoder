@@ -188,6 +188,13 @@ validate_answers <- function(x) {
       v$valid, text(v$error_codes), text(v$errors), sep = " | "
     )
   }
+  # Not in builds from before the argument (#50).
+  if ("idna2008" %in% names(formals(validate_domain))) {
+    v <- validate_domain(x, strict = TRUE, idna2008 = TRUE)
+    out[["validate_domain idna2008=TRUE"]] <- vapply(
+      v$error_codes, paste, "", collapse = ";"
+    )
+  }
   out
 }
 
@@ -253,7 +260,9 @@ all_answers <- function(input) {
                   uncapped_answers(x), validate_answers(x), codec_answers(x))),
     # At the strictest and the loosest setting; the settings change no rule
     # that the other places are there for.
-    answered(input$points, normalize_answers(input$points, c(1L, nrow(flags)))),
+    answered(input$points,
+             c(normalize_answers(input$points, c(1L, nrow(flags))),
+               validate_answers(input$points))),
     answered(input$places, normalize_answers(input$places, 1L)),
     answered(some, strict_answers(some)),
     answered(no_url, backend_answers(no_url)),

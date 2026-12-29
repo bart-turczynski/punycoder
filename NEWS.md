@@ -36,6 +36,8 @@
 
 ## New features
 
+* `validate_domain()` has a new argument, `idna2008`: `TRUE` also applies the lookup rules of IDNA2008, so `\u2603.de` is refused (RFC 5891 §5.4). The default, `FALSE`, changes no answer.
+
 * `host_normalize(verify_dns_length = FALSE, cap_label_length = FALSE)` converts `xn--` labels up to 16384 octets instead of 1024, for callers that follow the WHATWG URL Standard.
 
 * `puny_encode()` and `puny_decode()` keep the names of `x`, as `host_normalize()` does.

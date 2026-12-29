@@ -4,7 +4,11 @@
 \alias{validate_domain}
 \title{Check the form of domain names}
 \usage{
-validate_domain(x, strict = getOption("punycoder.strict", TRUE))
+validate_domain(
+  x,
+  strict = getOption("punycoder.strict", TRUE),
+  idna2008 = FALSE
+)
 }
 \arguments{
 \item{x}{Character vector of domain names to validate}
@@ -15,6 +19,17 @@ dot, on the encoded (\verb{xn--}) form. \code{FALSE} drops them and the rules on
 ASCII characters and hyphens; a label may then have 1024 octets as given,
 and \code{\link[=puny_encode]{puny_encode()}} can still refuse a valid name whose \verb{xn--} form is
 longer than that. The option \code{punycoder.strict} changes the default.}
+
+\item{idna2008}{Logical. \code{TRUE} also applies the lookup rules of IDNA2008
+(RFC 5891, section 5.4) to each label with non-ASCII characters, in either
+spelling: no DISALLOWED or UNASSIGNED character (RFC 5892), NFC, no \verb{--} in
+the third and fourth position, no combining mark at the start, the joiner
+rules and the Bidi rule (RFC 5893). It doesn't test the CONTEXTO rules, nor
+labels in ASCII. Names aren't mapped first, so \code{"B\\u00DCCHER.de"} is
+refused; pass the result of \code{\link[=host_normalize]{host_normalize()}} to allow it. Capitals in an
+\verb{xn--} label make no difference (RFC 5891, section 5.3). The error code is
+\code{"idna2008_disallowed"} for a character and \code{"idna2008_label"} for the
+other rules. Needs \code{strict = TRUE}.}
 }
 \value{
 An object of class \code{"punycoder_validation"} (a named list)
@@ -36,17 +51,20 @@ at the start or end of a label or of what an \verb{xn--} label decodes to,
 well-formed UTF-8, \verb{xn--} labels that decode, and the DNS length limits.
 }
 \details{
-This is \strong{not an IDNA check.} Any non-ASCII character in well-formed UTF-8
-is accepted. A zero-width space or a fullwidth slash is valid here, and an
-ideographic full stop (U+3002) doesn't end a label. Use
-\code{!is.na(host_normalize(x))} for the check of UTS #46. Neither of the two
-looks for letters that look alike.
+By default, this is \strong{not an IDNA check.} Any non-ASCII character in
+well-formed UTF-8 is accepted. So is a symbol or an emoji: \code{"\\u2603.de"} and
+its \verb{xn--} form \code{"xn--n3h.de"} are valid here, although IDNA2008 (RFC 5892)
+disallows U+2603. A zero-width space or a fullwidth slash is valid here, and
+an ideographic full stop (U+3002) doesn't end a label. Use \code{idna2008 = TRUE}
+for the check of IDNA2008, and \code{!is.na(host_normalize(x))} for that of UTS
+#46. Neither of the two looks for letters that look alike.
 
 Two hyphens in the third and fourth position of a label aren't checked,
 though RFC 5891, section 4.2.3.1, forbids them in the Unicode form:
 \code{"ab--c"} is valid here, and so is an \verb{xn--} label that decodes to such a
 label.
-\code{\link[=host_normalize]{host_normalize()}} gives \code{NA} for both by default.
+\code{\link[=host_normalize]{host_normalize()}} gives \code{NA} for both by default. \code{idna2008 = TRUE} refuses
+the second one only.
 
 Input that looks like a URL (\code{"https://example.com/"},
 \code{"user@example.com"}, \code{"example.com:80"}) is invalid whatever
@@ -60,6 +78,10 @@ validate_domain("example.com")
 validate_domain("caf\u00E9.example.com")
 long_label <- paste(rep("x", 250), collapse = "")
 validate_domain(c("valid.com", "invalid..com", long_label))
+
+# U+2603 is a symbol, which IDNA2008 doesn't allow
+validate_domain("\u2603.de")$valid
+validate_domain("\u2603.de", idna2008 = TRUE)$error_codes
 }
 \seealso{
 \code{\link{puny_encode}} for encoding validated domains.

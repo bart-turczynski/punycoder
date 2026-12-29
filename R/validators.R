@@ -73,17 +73,20 @@ is_idn <- function(x) {
 #' at the start or end of a label or of what an `xn--` label decodes to,
 #' well-formed UTF-8, `xn--` labels that decode, and the DNS length limits.
 #'
-#' This is **not an IDNA check.** Any non-ASCII character in well-formed UTF-8
-#' is accepted. A zero-width space or a fullwidth slash is valid here, and an
-#' ideographic full stop (U+3002) doesn't end a label. Use
-#' `!is.na(host_normalize(x))` for the check of UTS #46. Neither of the two
-#' looks for letters that look alike.
+#' By default, this is **not an IDNA check.** Any non-ASCII character in
+#' well-formed UTF-8 is accepted. So is a symbol or an emoji: `"\u2603.de"` and
+#' its `xn--` form `"xn--n3h.de"` are valid here, although IDNA2008 (RFC 5892)
+#' disallows U+2603. A zero-width space or a fullwidth slash is valid here, and
+#' an ideographic full stop (U+3002) doesn't end a label. Use `idna2008 = TRUE`
+#' for the check of IDNA2008, and `!is.na(host_normalize(x))` for that of UTS
+#' #46. Neither of the two looks for letters that look alike.
 #'
 #' Two hyphens in the third and fourth position of a label aren't checked,
 #' though RFC 5891, section 4.2.3.1, forbids them in the Unicode form:
 #' `"ab--c"` is valid here, and so is an `xn--` label that decodes to such a
 #' label.
-#' [host_normalize()] gives `NA` for both by default.
+#' [host_normalize()] gives `NA` for both by default. `idna2008 = TRUE` refuses
+#' the second one only.
 #'
 #' Input that looks like a URL (\code{"https://example.com/"},
 #' \code{"user@example.com"}, \code{"example.com:80"}) is invalid whatever
@@ -99,6 +102,16 @@ is_idn <- function(x) {
 #'   ASCII characters and hyphens; a label may then have 1024 octets as given,
 #'   and [puny_encode()] can still refuse a valid name whose `xn--` form is
 #'   longer than that. The option `punycoder.strict` changes the default.
+#' @param idna2008 Logical. `TRUE` also applies the lookup rules of IDNA2008
+#'   (RFC 5891, section 5.4) to each label with non-ASCII characters, in either
+#'   spelling: no DISALLOWED or UNASSIGNED character (RFC 5892), NFC, no `--` in
+#'   the third and fourth position, no combining mark at the start, the joiner
+#'   rules and the Bidi rule (RFC 5893). It doesn't test the CONTEXTO rules, nor
+#'   labels in ASCII. Names aren't mapped first, so `"B\u00DCCHER.de"` is
+#'   refused; pass the result of [host_normalize()] to allow it. Capitals in an
+#'   `xn--` label make no difference (RFC 5891, section 5.3). The error code is
+#'   `"idna2008_disallowed"` for a character and `"idna2008_label"` for the
+#'   other rules. Needs `strict = TRUE`.
 #' @return An object of class \code{"punycoder_validation"} (a named list)
 #'   with components:
 #'   \describe{
@@ -116,13 +129,24 @@ is_idn <- function(x) {
 #' validate_domain("caf\u00E9.example.com")
 #' long_label <- paste(rep("x", 250), collapse = "")
 #' validate_domain(c("valid.com", "invalid..com", long_label))
+#'
+#' # U+2603 is a symbol, which IDNA2008 doesn't allow
+#' validate_domain("\u2603.de")$valid
+#' validate_domain("\u2603.de", idna2008 = TRUE)$error_codes
 #' @export
-validate_domain <- function(x, strict = getOption("punycoder.strict", TRUE)) {
+validate_domain <- function(x, strict = getOption("punycoder.strict", TRUE),
+                            idna2008 = FALSE) {
   .assert_character(x)
   .assert_strict(strict)
+  .assert_flag(idna2008, "idna2008")
+  # .subset2(), so that a class of the caller's own has no say in `!`.
+  if (.subset2(idna2008, 1L) && !.subset2(strict, 1L)) {
+    stop("idna2008 = TRUE requires strict = TRUE. The default of strict is ",
+         "the option `punycoder.strict`.", call. = FALSE)
+  }
 
   text <- .as_utf8(x)
-  result <- validate_domain_cpp(text, strict)
+  result <- validate_domain_cpp(text, strict, idna2008)
   # Name what the caller gave, not the byte that stands for a refused one.
   ill_formed <- !validUTF8(text)
   result$domains[ill_formed] <- x[ill_formed]
