@@ -131,7 +131,7 @@ Documented design choices, not bugs:
   in `errors` / `error_codes`; there `strict` picks the rule set, not the
   error policy. `host_normalize()` returns `NA` for invalid input;
   `is_punycode()` and `is_idn()` return `FALSE` for ill-formed UTF-8
-  (ADR-005, AGENTS.md).
+  (ADR-005, `design/internals.md`).
 - No homograph, confusable, mixed-script or display-safety checks, no URL
   parsing, no PSL or per-TLD rules (ADR-001, README "Non-goals").
 - UTS #46 compatibility processing, not IDNA2008: labels such as
@@ -167,7 +167,7 @@ when the fix is a conformance fix. A fix that changes what `host_normalize()`
 accepts or rejects also increments the profile token's `-vN` revision
 (ADR-018, `dev/normalization-contract.md` section 8); say so in the report.
 After editing any file under `src/`, and above all a header such as
-`src/punycoder_core.h` (ADR-009, AGENTS.md), rebuild with
+`src/punycoder_core.h` (ADR-009, `design/validation.md`), rebuild with
 `R CMD INSTALL --preclean /src` before testing: the build and
 `test_local()`'s `load_all()` leave objects in `/src/src`, and the Makevars
 declare no header dependencies, so a plain reinstall can link stale objects.

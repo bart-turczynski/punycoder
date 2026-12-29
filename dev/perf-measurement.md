@@ -6,7 +6,7 @@ the measurement noise if you do not control for it — and a perf claim that lan
 in an ADR is permanent, so the protocol below is not optional ceremony.
 
 This note is the method. The hard prerequisite is the clean-rebuild rule in
-[AGENTS.md](../AGENTS.md#stale-objects-clean-rebuild-before-you-trust-a-build)
+[design/validation.md](../design/validation.md#stale-objects-clean-rebuild-before-you-trust-a-build)
 and [ADR-009](../DECISIONS.md): a batched, carefully paired measurement of an
 `-O0` build is still meaningless.
 
@@ -82,16 +82,17 @@ On PUNY-wfzldcuo the test written to guard the NFC quick check's
 combining-class **order** half passed the mutant that deleted that half: the
 marks it used were `NFC_QC=Maybe`, so the property test fired first and the
 order test was never reached. The test looked right and guarded nothing. See the
-same warning in [AGENTS.md](../AGENTS.md) under the Unicode data tables section.
+same warning in
+[design/internals.md](../design/internals.md#unicode-data-tables).
 
 ## 9. The correctness gate is separate from the timing
 
 No perf change lands on the strength of its benchmark. The gate is the suite:
 `test-idna-conformance.R` checks `host_normalize()` on every row of every
 vendored corpus, across all 8 flag combinations, each corpus at its own
-`unicode_version`, and `test-nfc.R` checks NFC the same way — see AGENTS.md,
-"Unicode data tables". No old build is needed: Unicode's files say what the
-right answer is.
+`unicode_version`, and `test-nfc.R` checks NFC the same way — see
+[design/internals.md](../design/internals.md#unicode-data-tables). No old build
+is needed: Unicode's files say what the right answer is.
 
 ## LTO is not configured on this machine — `--use-LTO` proves nothing here
 
@@ -107,6 +108,7 @@ this machine it was not.
 
 Before attributing anything to LTO, check `R CMD config LTO_OPT` and grep the
 install log for `-flto`. On 2026-07-24 an apparent "5x LTO speedup" was entirely
-the `-O0` contamination described in AGENTS.md, measured against a baseline that
-had leftover `devtools` objects in `src/`. Testing LTO for real needs a builder
-whose R has it configured (e.g. a Linux/GCC CI runner), not this one.
+the `-O0` contamination described in
+[design/validation.md](../design/validation.md#stale-objects-clean-rebuild-before-you-trust-a-build),
+measured against a baseline that had leftover `devtools` objects in
+`src/`. Testing LTO for real needs a builder whose R has it configured (e.g. a Linux/GCC CI runner), not this one.

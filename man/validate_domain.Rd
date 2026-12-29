@@ -42,6 +42,12 @@ ideographic full stop (U+3002) doesn't end a label. Use
 \code{!is.na(host_normalize(x))} for the check of UTS #46. Neither of the two
 looks for letters that look alike.
 
+Two hyphens in the third and fourth position of a label aren't checked,
+though RFC 5891, section 4.2.3.1, forbids them in the Unicode form:
+\code{"ab--c"} is valid here, and so is an \verb{xn--} label that decodes to such a
+label.
+\code{\link[=host_normalize]{host_normalize()}} gives \code{NA} for both by default.
+
 Input that looks like a URL (\code{"https://example.com/"},
 \code{"user@example.com"}, \code{"example.com:80"}) is invalid whatever
 \code{strict} is, with the error code \code{"looks_like_url"}, as

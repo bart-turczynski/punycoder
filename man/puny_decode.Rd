@@ -41,6 +41,10 @@ slash or a line separator, say, also where \code{\link[=validate_domain]{validat
 valid. With \code{strict = TRUE} and labels of at most 63 octets, as in DNS,
 \code{\link[=puny_encode]{puny_encode()}} turns the result back into the same name, capitals aside.
 
+Don't compare names by the result. With \code{strict = FALSE}, \code{"xn--abc-"} gives
+\code{"abc"}, which is also what the different name \code{"abc"} gives. Compare the
+results of \code{\link[=host_normalize]{host_normalize()}} instead.
+
 Like \code{\link[=puny_encode]{puny_encode()}}, this is a \strong{low-level ASCII-Compatible Encoding
 helper, not an IDNA normalization API}: it does not apply UTS #46 mapping
 or NFC. For IDNA/UTS-46 host normalization, see \code{\link[=host_normalize]{host_normalize()}}.

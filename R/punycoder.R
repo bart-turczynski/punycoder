@@ -87,6 +87,10 @@ puny_encode <- function(x, strict = getOption("punycoder.strict", TRUE)) {
 #' valid. With `strict = TRUE` and labels of at most 63 octets, as in DNS,
 #' [puny_encode()] turns the result back into the same name, capitals aside.
 #'
+#' Don't compare names by the result. With `strict = FALSE`, `"xn--abc-"` gives
+#' `"abc"`, which is also what the different name `"abc"` gives. Compare the
+#' results of [host_normalize()] instead.
+#'
 #' Like [puny_encode()], this is a **low-level ASCII-Compatible Encoding
 #' helper, not an IDNA normalization API**: it does not apply UTS #46 mapping
 #' or NFC. For IDNA/UTS-46 host normalization, see [host_normalize()].
