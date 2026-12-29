@@ -417,6 +417,16 @@ test_that("the characters of a non-ASCII label are not checked", {
   expect_identical(host_normalize(x), c(rep(NA, 7L), "xn--fsq.test"))
 })
 
+test_that("a symbol is valid in Unicode", {
+  # RFC 5892 disallows U+2603; the help says that it is accepted here (#50).
+  expect_true(validate_domain("\u2603.de", strict = TRUE)$valid)
+})
+
+test_that("a symbol is valid in its xn-- form", {
+  expect_true(validate_domain("xn--n3h.de", strict = TRUE)$valid)
+  expect_identical(puny_encode("\u2603.de"), "xn--n3h.de")
+})
+
 test_that("an A-label in capitals is as valid as in lowercase", {
   # RFC 5891 section 3.1: A-labels are compared as case-insensitive ASCII (#33).
   x <- c("xn--p1ai", "XN--P1AI", "Xn--p1AI", "XN--BCHER-KVA.EXAMPLE")

@@ -74,10 +74,11 @@ is_idn <- function(x) {
 #' well-formed UTF-8, `xn--` labels that decode, and the DNS length limits.
 #'
 #' This is **not an IDNA check.** Any non-ASCII character in well-formed UTF-8
-#' is accepted. A zero-width space or a fullwidth slash is valid here, and an
-#' ideographic full stop (U+3002) doesn't end a label. Use
-#' `!is.na(host_normalize(x))` for the check of UTS #46. Neither of the two
-#' looks for letters that look alike.
+#' is accepted. So is a symbol or an emoji: `"\u2603.de"` and its `xn--` form
+#' `"xn--n3h.de"` are valid here, although IDNA2008 (RFC 5892) disallows U+2603.
+#' A zero-width space or a fullwidth slash is valid here, and an ideographic
+#' full stop (U+3002) doesn't end a label. Use `!is.na(host_normalize(x))` for
+#' the check of UTS #46. Neither of the two looks for letters that look alike.
 #'
 #' Two hyphens in the third and fourth position of a label aren't checked,
 #' though RFC 5891, section 4.2.3.1, forbids them in the Unicode form:
