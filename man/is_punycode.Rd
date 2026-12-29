@@ -22,6 +22,11 @@ text".
 Determines whether a given string or domain name is already encoded
 in punycode format (starts with xn-- prefix).
 }
+\details{
+Only the prefix counts, not what follows it. So \code{TRUE} doesn't mean that
+\code{\link[=puny_decode]{puny_decode()}} can decode the label, and a label with non-ASCII characters
+after \verb{xn--} gives \code{TRUE} too.
+}
 \examples{
 is_punycode("xn--example") # TRUE
 is_punycode("example.com") # FALSE

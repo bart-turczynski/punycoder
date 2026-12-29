@@ -3,6 +3,10 @@
 #' Determines whether a given string or domain name is already encoded
 #' in punycode format (starts with xn-- prefix).
 #'
+#' Only the prefix counts, not what follows it. So `TRUE` doesn't mean that
+#' [puny_decode()] can decode the label, and a label with non-ASCII characters
+#' after `xn--` gives `TRUE` too.
+#'
 #' @param x Character vector to test
 #' @return A logical vector the same length as \code{x}, where \code{TRUE}
 #'   indicates the element contains a punycode-encoded label (xn-- prefix).
@@ -74,6 +78,12 @@ is_idn <- function(x) {
 #' ideographic full stop (U+3002) doesn't end a label. Use
 #' `!is.na(host_normalize(x))` for the check of UTS #46. Neither of the two
 #' looks for letters that look alike.
+#'
+#' Two hyphens in the third and fourth position of a label aren't checked,
+#' though RFC 5891, section 4.2.3.1, forbids them in the Unicode form:
+#' `"ab--c"` is valid here, and so is an `xn--` label that decodes to such a
+#' label.
+#' [host_normalize()] gives `NA` for both by default.
 #'
 #' Input that looks like a URL (\code{"https://example.com/"},
 #' \code{"user@example.com"}, \code{"example.com:80"}) is invalid whatever
