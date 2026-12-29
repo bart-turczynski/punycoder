@@ -8,8 +8,9 @@ up cold.
 Companion documents, each owning a different slice:
 
 - **[AGENTS.md](AGENTS.md)** — the terse, always-loaded working contract:
-  conventions, commands, hard rules. Kept authoritative; this file expands on
-  the *shape* of the system, it does not restate those rules.
+  hard rules, and an index of the detail in `design/` (native-layer contracts,
+  commands and tests, CI). Kept authoritative; this file expands on the *shape*
+  of the system, it does not restate those rules.
 - **[DECISIONS.md](DECISIONS.md)** — the *why*: an ADR log of the load-bearing
   choices (scope, profile, backend model, error policy, deprecations).
 - **[dev/normalization-contract.md](dev/normalization-contract.md)** — the deep

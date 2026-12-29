@@ -170,7 +170,8 @@ the prefixes `exports.cpp` adds (e.g. `"Error encoding domain: …"`) are contra
 Changing them requires bumping the tests that assert them.
 
 **Consequences.** Treat error strings as an API surface, not incidental text. See
-ARCHITECTURE.md ("Native Code") and AGENTS.md.
+ARCHITECTURE.md ("Native Code") and `design/internals.md` ("Native subsystem
+split").
 
 ---
 

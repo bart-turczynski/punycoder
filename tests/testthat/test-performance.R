@@ -3,11 +3,12 @@
 # Read this before tightening anything here.
 #
 # `devtools::test()` and `devtools::load_all()` compile the native code at `-O0`
-# (`pkgbuild::compile_dll()` debug flags; see AGENTS.md "Stale objects"), so
-# throughput under the usual dev loop runs an order of magnitude below an
-# optimized `R CMD INSTALL` build. CI runners are slower again, and by an amount
-# that varies per run. An absolute threshold that is tight enough to catch a
-# 25-30% regression on one machine is therefore guaranteed to flake on another.
+# (`pkgbuild::compile_dll()` debug flags; see "Stale objects" in
+# design/validation.md), so throughput under the usual dev loop runs an order of
+# magnitude below an optimized `R CMD INSTALL` build. CI runners are slower
+# again, and by an amount that varies per run. An absolute threshold that is
+# tight enough to catch a 25-30% regression on one machine is therefore
+# guaranteed to flake on another.
 #
 # So the absolute floors below are deliberately loose: they catch a catastrophic
 # regression (an accidental reparse per element, a codec that stopped being

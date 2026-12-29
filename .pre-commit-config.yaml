@@ -47,10 +47,10 @@ repos:
       # end-of-file-fixer strips and the next regeneration restores (measured:
       # strip R/RcppExports.R, re-run compileAttributes(), the file is byte
       # identical to HEAD again). For the Unicode tables it is worse than churn:
-      # AGENTS.md makes "re-run the generator, confirm git diff src/ is empty"
-      # the proof that the committed tables are what the script writes, and
-      # a fixer-edited file makes that check red for a reason unrelated to the
-      # data.
+      # design/internals.md ("Unicode data tables") makes "re-run the generator,
+      # confirm git diff src/ is empty" the proof that the committed tables
+      # are what the script writes, and a fixer-edited file makes that check red
+      # for a reason unrelated to the data.
       #
       # .fleet-ci/ is fleet-ci's bin/vendor output, which seor's fleet checker
       # requires byte for byte; re-run bin/vendor rather than editing it.

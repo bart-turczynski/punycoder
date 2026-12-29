@@ -4,8 +4,8 @@ expect_rejects_non_character <- function(fn, ...) {
   testthat::expect_error(fn(list("test"), ...), "character vector")
 }
 
-# Assert the strict/non-strict contract documented in AGENTS.md: for a failing
-# input, `strict = TRUE` throws and `strict = FALSE` returns NA for that
+# Assert the contract in design/internals.md, "Strict vs non-strict": for a
+# failing input, `strict = TRUE` throws and `strict = FALSE` returns NA for that
 # element. `pattern` is the regexp the strict-mode error must match; NULL
 # asserts only that an error is raised. Both expectations carry the call site
 # and the branch, because the expectations live here rather than at the site.
