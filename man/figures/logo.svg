@@ -28,7 +28,7 @@
 <dc:contributor>Name set in IBM Plex Mono (SIL Open Font License 1.1), converted to outlines.</dc:contributor>
 <dcterms:alternative>punycoder logo</dcterms:alternative>
 <dcterms:created>2026-10-04</dcterms:created>
-<dcterms:modified>2026-10-05</dcterms:modified>
+<dcterms:modified>2026-12-29</dcterms:modified>
 <dcterms:dateCopyrighted>2026</dcterms:dateCopyrighted>
 <dcterms:rightsHolder>Bart Turczynski</dcterms:rightsHolder>
 <dcterms:license rdf:resource="https://opensource.org/license/mit"/>
@@ -57,10 +57,10 @@
 <dc:type><rdf:Bag><rdf:li>Image</rdf:li><rdf:li>StillImage</rdf:li></rdf:Bag></dc:type>
 <dc:date><rdf:Seq><rdf:li>2026-10-04</rdf:li></rdf:Seq></dc:date>
 <xmp:CreateDate>2026-10-04</xmp:CreateDate>
-<xmp:ModifyDate>2026-10-05</xmp:ModifyDate>
-<xmp:MetadataDate>2026-10-05</xmp:MetadataDate>
+<xmp:ModifyDate>2026-12-29</xmp:ModifyDate>
+<xmp:MetadataDate>2026-12-29</xmp:MetadataDate>
 <xmp:CreatorTool>Claude Design</xmp:CreatorTool>
-<xmp:Label>seor fleet</xmp:Label>
+<xmp:Label>rseo fleet</xmp:Label>
 <xmp:Nickname>punycoder logo</xmp:Nickname>
 <xmp:Identifier><rdf:Bag><rdf:li>https://gitlab.com/bart-turczynski/punycoder/-/raw/main/man/figures/logo.svg</rdf:li><rdf:li>https://gitlab.com/bart-turczynski/punycoder</rdf:li><rdf:li>https://github.com/bart-turczynski/punycoder</rdf:li><rdf:li>https://CRAN.R-project.org/package=punycoder</rdf:li><rdf:li>https://bart-turczynski.r-universe.dev/punycoder</rdf:li><rdf:li>https://bart-turczynski.gitlab.io/punycoder/</rdf:li><rdf:li>https://doi.org/10.5281/zenodo.20973629</rdf:li></rdf:Bag></xmp:Identifier>
 <xmpRights:Marked>True</xmpRights:Marked>
@@ -69,7 +69,7 @@
 <xmpRights:Owner><rdf:Bag><rdf:li>Bart Turczynski</rdf:li></rdf:Bag></xmpRights:Owner>
 <xmpMM:DocumentID>uuid:23cb27a3-6bfa-58a0-b437-9c56cf52288c</xmpMM:DocumentID>
 <xmpMM:OriginalDocumentID>uuid:23cb27a3-6bfa-58a0-b437-9c56cf52288c</xmpMM:OriginalDocumentID>
-<xmpMM:InstanceID>uuid:c862f43f-b448-5a3e-9c0f-76d4045b1340</xmpMM:InstanceID>
+<xmpMM:InstanceID>uuid:6009c1ab-a3f0-5263-a941-49bd5fefe588</xmpMM:InstanceID>
 <photoshop:Headline>punycoder: Punycode library for R</photoshop:Headline>
 <photoshop:Credit>Bart Turczynski</photoshop:Credit>
 <photoshop:Source>Bart Turczynski</photoshop:Source>

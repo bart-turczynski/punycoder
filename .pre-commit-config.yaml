@@ -52,7 +52,7 @@ repos:
       # are what the script writes, and a fixer-edited file makes that check red
       # for a reason unrelated to the data.
       #
-      # .fleet-ci/ is fleet-ci's bin/vendor output, which seor's fleet checker
+      # .fleet-ci/ is fleet-ci's bin/vendor output, which rseo's fleet checker
       # requires byte for byte; re-run bin/vendor rather than editing it.
       - id: end-of-file-fixer
         exclude: &fixer-excludes '^(\.fleet-ci/|inst/testdata/|README\.md$|R/RcppExports\.R$|src/RcppExports\.cpp$|src/unicode_(tables|versions)\.(h|cpp)$)'
@@ -89,7 +89,7 @@ repos:
     hooks:
       # CITATION.cff's version: and .zenodo.json's "version" must name the
       # release DESCRIPTION's Version: points at (X.Y.Z.9000 -> X.Y.Z). Rule:
-      # seor's design/adr/0001-citation-metadata-names-the-release.md. Offline,
+      # rseo's design/adr/0001-citation-metadata-names-the-release.md. Offline,
       # stdlib-only, so it runs in seconds without the R toolchain.
       - id: check-citation
         name: citation metadata vs DESCRIPTION
@@ -101,7 +101,7 @@ repos:
       # DESCRIPTION's BugReports:, man/punycoder-package.Rd and every tracker
       # link (codemeta.json, .bestpractices.json, CONTRIBUTING.md, SECURITY.md,
       # the intro vignette) name /-/work_items, and no human-facing file may
-      # carry a /-/issues link (seor ADR 0011,
+      # carry a /-/issues link (rseo ADR 0011,
       # https://gitlab.com/bart-turczynski/seor/-/blob/main/design/adr/0011-bugreports-names-work-items.md).
       # The reasoning is in the script's docstring. Offline, stdlib-only, same
       # shape as check-citation above.
@@ -122,9 +122,9 @@ repos:
         files: ^scripts/bestpractices-url\.py$
         stages: [pre-push]
       # Each NEWS.md bullet is one terse line a package user acts on or
-      # notices, with no housekeeping bullets and no Internal section (seor's
+      # notices, with no housekeeping bullets and no Internal section (rseo's
       # fleet standard, "NEWS.md bullets"). scripts/check-news.py is ported
-      # from seor unchanged. Offline, stdlib-only, same shape as
+      # from rseo unchanged. Offline, stdlib-only, same shape as
       # check-citation above; its self-test runs when the script changes.
       - id: news-terse
         name: NEWS.md bullets are one terse line
