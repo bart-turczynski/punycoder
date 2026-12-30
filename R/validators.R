@@ -92,8 +92,9 @@ is_idn <- function(x) {
 #' \code{"user@example.com"}, \code{"example.com:80"}) is invalid whatever
 #' \code{strict} is, with the error code \code{"looks_like_url"}, as
 #' \code{\link{puny_encode}} refuses it too. Extract the host first, for example
-#' with \code{rurl::get_host()}. Any \code{/}, \code{?}, \code{#}, \code{@}
-#' or \code{:} counts, so an IPv6 address is reported this way too.
+#' with \code{rurl::get_host("https://example.com:80")}; give it a full address,
+#' with the scheme. Any \code{/}, \code{?}, \code{#}, \code{@} or \code{:}
+#' counts, so an IPv6 address is reported this way too.
 #'
 #' @param x Character vector of domain names to validate
 #' @param strict Logical. `TRUE`, the default, applies every rule above. The DNS

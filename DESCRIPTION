@@ -15,8 +15,8 @@ Description: High-performance Unicode and Punycode processing for
     name to a canonical lowercase ASCII comparison form (non-transitional
     profile, pinned default Unicode version, which a call can override with
     any version the build ships). Aimed at host normalization and data
-    analysis workflows. Used as the Punycode and IDNA engine by the 'pslr'
-    and 'rurl' packages.
+    analysis workflows. Used as the Punycode and IDNA engine by packages
+    such as 'pslr' and 'rurl'.
 Depends: R (>= 4.1.0)
 Imports: Rcpp (>= 1.0.10)
 LinkingTo: Rcpp
@@ -31,7 +31,7 @@ URL: https://bart-turczynski.gitlab.io/punycoder/,
 BugReports: https://gitlab.com/bart-turczynski/punycoder/-/work_items
 Encoding: UTF-8
 Language: en-US
-Suggests: testthat (>= 3.1.5), knitr, rmarkdown, curl, jsonlite, rosv
+Suggests: testthat (>= 3.1.5), knitr, rmarkdown
 VignetteBuilder: knitr
 Roxygen: list(markdown = TRUE)
 Config/roxygen2/version: 8.1.1

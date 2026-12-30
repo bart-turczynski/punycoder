@@ -21,7 +21,8 @@ Companion documents, each owning a different slice:
 
 `punycoder` is an RFC 3492-compliant Punycode/IDN codec plus a UTS #46 canonical
 host normalizer, implemented in C++ via Rcpp. It is the Punycode/IDNA engine for
-the sibling packages `pslr` (public-suffix) and `rurl` (URL parsing). Its scope
+the sibling packages `pslr` (public-suffix) and `rurl` (URL parsing), and from
+0.4.0 on for `robotstxtr` (`robots.txt` rules). Its scope
 is deliberately narrow — a resolvability- and safety-agnostic IDNA primitive; see
 [DECISIONS.md](DECISIONS.md) ADR-001 and the README "Non-goals" section.
 

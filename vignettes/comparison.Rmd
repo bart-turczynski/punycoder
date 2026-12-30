@@ -60,7 +60,7 @@ scope for that layer," not a defect:
 | Decode multi-label `xn--hxakfddc2amo8b.xn--qxam` | `ελράδειγμα.ελ` ✓ | `ελράδειγμα.ελ` ✓ | `ελράδειγμα.ελράδειγμα` ✗ (second label corrupted) | `ελράδειγμα.ελ` with `get_host(host_encoding = "unicode")` |
 | Re-encode an already-`xn--` label | unchanged — idempotent ✓ | unchanged ✓ | `xn--xn--…-.xn--xn--…-` ✗ (double-encoded) | — |
 | Round-trip `decode(encode(x)) == x` for Unicode `x` | yes | yes | no (from the decode bug above) | — |
-| `gr€€n.no` — EURO&nbsp;SIGN, valid under UTS&nbsp;#46 | accepted → `xn--grn-l50aa.no` | rejected by `puny_tld_check` | — | parses; host preserved |
+| `gr€€n.no` — EURO&nbsp;SIGN, valid under UTS&nbsp;#46 | accepted → `xn--grn-l50aa.no` | rejected by `puny_tld_check` | — | parses; `get_host("http://gr€€n.no/")` keeps the host in 3.1.0 and gives `xn--grn-l50aa.no` in 4.0.0 |
 | Full-URL input (`http://…`) | rejected with an actionable error pointing at a URL parser (`rurl`) | n/a (domain-only) | passed through unchanged | **parsed** — scheme/host/domain/TLD extracted; `get_clean_url()` lowercases the host and, on request, resolves dot-segments |
 | Required system library | none (`libidn2` optional) | GNU `libidn` (v1) required to build | none | none |
 

@@ -1,6 +1,6 @@
 # The fleet-ci local gate's settings: T0 (docs) and T1 (full) before every
 # push, run by .fleet-ci/gate in the fleet image (fleet-ci README, "The
-# .fleet-ci.yml file"; seor ADR 0012). Read from the pushed commit.
+# .fleet-ci.yml file"; rseo ADR 0012). Read from the pushed commit.
 version: 1
 
 # The image the gate runs in. fleet-r-idn2 carries libidn2, so the native
@@ -34,6 +34,8 @@ cheap_gates:
   - sh scripts/check-readme-drift.sh
   - sh scripts/gates-news-version.sh
   - Rscript scripts/check-urls.R
+  # The audits' offline tests: .Rbuildignore keeps them out of R CMD check.
+  - Rscript scripts/check-audit-tests.R
 
 # T1, after those: does a change to the code change any answer? Builds the
 # merge base too (#17; how, is in the script's header).

@@ -76,6 +76,8 @@
 
 * `normalization_profile_info()` gives a flag that carries a name, as `opts["use_std3"]` does, the same row as a plain one.
 
+* The error for URL-shaped input advises `rurl::get_host("https://example.com:80")`, a full address, which works with every version of rurl.
+
 * A validation result prints a name with its control characters escaped, a line break as `\n`, and cuts it after 253 characters.
 
 * Printing a validation result gives no warning under `options(OutDec = ",")`, and a part of its summary prints as a plain data frame.

@@ -75,7 +75,7 @@ test_that("puny domain helpers reject full URLs", {
 
   # The URL guard emits a dedicated, actionable message pointing at the
   # upstack host extractor rather than the generic label-character error.
-  url_guard <- "looks like a URL.*rurl::get_host"
+  url_guard <- 'looks like a URL.*rurl::get_host\\("https://example.com:80"\\)'
 
   expect_strict_contract(puny_encode, unicode_url, url_guard)
   expect_strict_contract(puny_decode, unicode_url, url_guard)

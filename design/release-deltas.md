@@ -1,7 +1,7 @@
 # CRAN release checklist
 
 Follow the fleet checklist,
-[seor `design/release-checklist.md`](https://gitlab.com/bart-turczynski/seor/-/blob/main/design/release-checklist.md).
+[rseo `design/release-checklist.md`](https://gitlab.com/bart-turczynski/seor/-/blob/main/design/release-checklist.md).
 punycoder's deltas:
 
 - **Step 1: the calendar gates the ship date, not the code.** The next

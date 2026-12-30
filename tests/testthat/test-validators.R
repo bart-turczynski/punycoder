@@ -559,7 +559,10 @@ test_that("validate_domain() reports a URL in both modes (#19)", {
     expect_identical(
       r$error_codes, rep(list("looks_like_url"), length(urls)), info = strict
     )
-    expect_match(unlist(r$errors), "looks like a URL.*rurl::get_host")
+    expect_match(
+      unlist(r$errors),
+      'looks like a URL.*rurl::get_host\\("https://example.com:80"\\)'
+    )
     # Checked before every other rule, as in puny_encode().
     r <- validate_domain(c("a..b/", "-a_b.com/", strrep("a/", 200)), strict)
     expect_identical(unlist(r$error_codes), rep("looks_like_url", 3))
