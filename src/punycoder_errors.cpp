@@ -59,7 +59,8 @@ std::string format_error(ErrorCode code, const char* detail) {
         return "ASCII domain labels may contain only letters, numbers and hyphens";
     case ErrorCode::looks_like_url:
         return "input looks like a URL, not a domain label; "
-               "extract the host first (e.g. rurl::get_host())";
+               "extract the host first, for example with "
+               "rurl::get_host(\"https://example.com:80\")";
     case ErrorCode::encoded_label_too_long:
         return "Encoded punycode label exceeds 63 characters";
     case ErrorCode::label_length_limit:

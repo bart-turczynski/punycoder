@@ -243,10 +243,11 @@ The package uses a C++ backend with Rcpp for performance, and follows RFC 3492 s
 
 ## See also
 
-`punycoder` is used as the Punycode and IDNA engine by two sibling packages:
+`punycoder` is used as the Punycode and IDNA engine by these sibling packages:
 
 - **[pslr](https://CRAN.R-project.org/package=pslr)** — Public Suffix List engine. Uses `punycoder` for host canonicalization before PSL matching. Reach for it when you need eTLD or registrable-domain queries.
 - **[rurl](https://CRAN.R-project.org/package=rurl)** — Full URL parsing, normalization, cleaning, and joining toolkit. Builds on both `punycoder` and `pslr` to handle the complete URL processing pipeline.
+- **[robotstxtr](https://CRAN.R-project.org/package=robotstxtr)** — Evaluates `robots.txt` rules. From version 0.4.0 on, it uses `punycoder` to normalize host names.
 
 ## Acknowledgments
 

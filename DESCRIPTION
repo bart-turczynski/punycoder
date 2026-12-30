@@ -15,8 +15,8 @@ Description: High-performance Unicode and Punycode processing for
     name to a canonical lowercase ASCII comparison form (non-transitional
     profile, pinned default Unicode version, which a call can override with
     any version the build ships). Aimed at host normalization and data
-    analysis workflows. Used as the Punycode and IDNA engine by the 'pslr'
-    and 'rurl' packages.
+    analysis workflows. Used as the Punycode and IDNA engine by packages
+    such as 'pslr' and 'rurl'.
 Depends: R (>= 4.1.0)
 Imports: Rcpp (>= 1.0.10)
 LinkingTo: Rcpp

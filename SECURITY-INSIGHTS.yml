@@ -26,7 +26,7 @@ project:
       url: https://gitlab.com/bart-turczynski/punycoder
       comment: |
         Sole repository for the punycoder package. It is the Punycode and IDNA
-        engine for the sibling pslr and rurl packages.
+        engine for sibling packages such as pslr and rurl.
   vulnerability-reporting:
     reports-accepted: true
     bug-bounty-available: false
