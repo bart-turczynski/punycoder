@@ -1,6 +1,6 @@
 # Continuous integration
 
-punycoder runs fleet-ci's tiered CI (seor ADR 0012). `.gitlab-ci.yml`
+punycoder runs fleet-ci's tiered CI (rseo ADR 0012). `.gitlab-ci.yml`
 includes fleet-ci's `templates/r-package.yml`, pinned by commit SHA, and sets
 only package variables; `.fleet-ci.yml` holds the local gate's settings, and
 `.fleet-ci/` is fleet-ci's vendored gate (re-run fleet-ci's `bin/vendor`,
@@ -10,7 +10,7 @@ never edit it). The job names below are the template's.
 | --- | --- | --- |
 | hygiene hooks | pre-commit, at commit and at push | `.pre-commit-config.yaml`. At commit and again at push: the hygiene fixers (end of file, trailing whitespace, line endings), the large-file, merge-conflict, YAML and case-conflict checks, and codespell. At push only: the citation, BugReports, NEWS and toolchain checks, the `check-news.py` and `bestpractices-url.py` self-tests when those scripts change, and the `fleet-ci-hook-installed` check (refuses the push when fleet-ci's hook is not installed) |
 | T0 | every push whose diff against `main` is docs-only (`design/**/*.md` and the like), locally, the pre-push hook | the gate's docs tier, `.fleet-ci/gate` in the fleet image: spelling and `pkgdown::check_pkgdown()` |
-| T1 | every other push, locally, the pre-push hook | the gate's full tier: T0's checks, then docs drift, lintr, README drift, NEWS heading, the URL check and one `R CMD check --as-cran` (incoming checks off) |
+| T1 | every other push, locally, the pre-push hook | the gate's full tier: T0's checks, then docs drift, lintr, README drift, NEWS heading, the URL check, the audits' offline tests and one `R CMD check --as-cran` (incoming checks off) |
 | T2 | the weekly `deep-check` schedule; every T3 run | `t2-check-release`, `t2-check-oldrel`, `t2-check-devel`, `t2-floor` (R 4.1.3), `t2-sanitizers` (R-hub clang-ASAN/UBSAN), `t2-locale`, `t2-ascran`, `coverage` (fails below 95%), `osv-audit`, `security-audit`, `citation-version` |
 | T3 | a `RELEASE=1` web pipeline on `main`; a `v*` tag | all of T2 plus `t3-manual`; the tag, or `RELEASE=1` on a tag, adds `pages` |
 
@@ -89,15 +89,13 @@ These live in GitLab's project settings, so a clone does not carry them:
   ([release-deltas.md](release-deltas.md), step 6).
 - **Coverage measures the libidn2 build**, not the fallback one.
 - **`NOT_CRAN=true` in T1 and the T2 check legs.** The performance
-  throughput floors in `test-performance.R` run there, and the T2 check legs
-  also run `test-osv.R` (network); T1 excludes `test-osv.R` and
-  `test-security.R` (`.fleet-ci.yml`'s `exclude_tests`). `test-security.R`
-  holds only the credentialed OSS Index audit; the offline allow-list tests
-  are in `test-security-allowlist.R`, which T1 runs. The template drops
-  `OSSINDEX_USER` and `OSSINDEX_TOKEN` in every job except
-  `security-audit`, the one job that sets `OSSINDEX_AUDIT_REQUIRED`, so the
-  audit skips in the T2 check legs and `t3-manual` and calls OSS Index only
-  in `security-audit`.
+  throughput floors in `test-performance.R` run there.
+- **`R CMD check` doesn't run the dependency audits.** `.Rbuildignore` keeps
+  their tests, helpers and fixture out of the built package. The live audits,
+  `test-osv.R` and `test-security.R`, run from the source tree in `osv-audit`
+  and `security-audit`, which install the packages they need. Their offline
+  tests, `test-guide.R` and `test-security-allowlist.R`, run in T1 through
+  `scripts/check-audit-tests.R`.
 - **Pandoc** comes from the fleet image (`.fleet-ci/toolchain`, 3.10), which
   reproduces the committed `README.md`. `scripts/check-toolchain.R` checks a
   local pandoc against it, so a local `build_readme()` writes what the gate

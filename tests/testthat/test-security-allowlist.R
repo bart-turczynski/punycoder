@@ -2,12 +2,12 @@
 # rules A, B and C.
 #
 # Nothing here needs the network or credentials, and no test skips, so the
-# local gate runs this file: `.fleet-ci.yml`'s `exclude_tests` does not list
-# it. The credentialed audit of the hard dependencies stays in
+# local gate runs this file through scripts/check-audit-tests.R.
+# The credentialed audit of the hard dependencies stays in
 # test-security.R, which the gate excludes.
 #
 # punycoder's allow-list has no rows and its helper no `reported_from`, so
-# there is no per-curl-version pin of live rows here, unlike seor's copy of
+# there is no per-curl-version pin of live rows here, unlike rseo's copy of
 # this file; the first test below is what fails on a broken live row.
 
 test_that("the OSS Index allow-list is well formed", {
