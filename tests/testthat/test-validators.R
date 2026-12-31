@@ -225,9 +225,10 @@ test_that("printing a very long name takes no longer than its start", {
   long <- validate_domain(strrep("\u00fc", 524288))
   expect_lt(cpu_seconds(output <- capture.output(print(long))), 1)
   start <- encodeString(strrep("\u00fc", 254))
+  # cat() writes the text in the locale's own way.
   expect_identical(
     grep("^Domain", output, value = TRUE),
-    paste("Domain:", substr(start, 1L, 253L), "... [cut] ")
+    capture.output(cat("Domain:", substr(start, 1L, 253L), "... [cut] \n"))
   )
 })
 
@@ -248,11 +249,14 @@ test_that("a long name prints as if all of it had been escaped", {
       }
     }
   }
-  latin1 <- strrep("\xfc", 1100)
-  Encoding(latin1) <- "latin1"
-  expect_identical(.fmt_domain(latin1), whole(latin1))
-  Encoding(latin1) <- "bytes"
-  expect_identical(.fmt_domain(latin1), whole(latin1))
+  # R drops these marks from a part that is ASCII.
+  ascii_start <- paste0("\n", strrep("a\\", 508), "\xff")
+  for (mark in c("latin1", "bytes")) {
+    for (name in c(strrep("\xfc", 1100), ascii_start)) {
+      Encoding(name) <- mark
+      expect_identical(.fmt_domain(name), whole(name))
+    }
+  }
   expect_identical(.fmt_domain(NA_character_), "<NA>")
 })
 
@@ -261,7 +265,7 @@ test_that("a name with ASCII in overlong UTF-8 prints escaped", {
   name <- "a\xc1\x94.test"
   Encoding(name) <- "UTF-8"
   output <- capture.output(print(validate_domain(name)))
-  # In another locale, the escapes look different.
+  # In another locale, the two bytes can be characters.
   shown <- if (l10n_info()[["UTF-8"]]) "a\\xc1\\x94.test" else "a"
   expect_length(grep(paste("Domain:", shown), output, fixed = TRUE), 1L)
 })
