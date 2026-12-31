@@ -13,9 +13,19 @@
 # A name for console display: control characters escaped, as print() does it, so
 # that a name can't add lines to the output, and cut where it is longer than any
 # host name (#43).
+#
+# encodeString() takes time that grows with the square of a long name outside
+# ASCII, so it gets only the start (#61). No character has more than 4 bytes, so
+# 1,016 bytes hold the 254 characters that decide the cut. substr() would stop
+# on a name that is not valid UTF-8.
 # @keywords internal
 # @noRd
 .fmt_domain <- function(x) {
+  if (!is.na(x) && nchar(x, "bytes") > 1016L) {
+    start <- rawToChar(charToRaw(x)[seq_len(1016L)])
+    Encoding(start) <- Encoding(x)
+    x <- start
+  }
   x <- encodeString(x)
   if (nchar(x) > 253L) paste(substr(x, 1L, 253L), "... [cut]") else x
 }
