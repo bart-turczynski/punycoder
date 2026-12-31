@@ -26,8 +26,18 @@
     Encoding(start) <- Encoding(x)
     x <- start
   }
-  x <- encodeString(x)
-  if (nchar(x) > 253L) paste(substr(x, 1L, 253L), "... [cut]") else x
+  escaped <- encodeString(x)
+  # In a string marked UTF-8, it leaves ASCII in overlong form as it is, and
+  # nchar() stops on that. Without the mark, it escapes those bytes too.
+  if (is.na(nchar(escaped, allowNA = TRUE))) {
+    Encoding(x) <- "unknown"
+    escaped <- encodeString(x)
+  }
+  if (nchar(escaped) > 253L) {
+    paste(substr(escaped, 1L, 253L), "... [cut]")
+  } else {
+    escaped
+  }
 }
 
 # Strict flag recorded on a validation object; NA when the attribute is absent.

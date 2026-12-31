@@ -256,6 +256,16 @@ test_that("a long name prints as if all of it had been escaped", {
   expect_identical(.fmt_domain(NA_character_), "<NA>")
 })
 
+test_that("a name with ASCII in overlong UTF-8 prints escaped", {
+  # encodeString() returns these two bytes as they are, and nchar() stopped.
+  name <- "a\xc1\x94.test"
+  Encoding(name) <- "UTF-8"
+  output <- capture.output(print(validate_domain(name)))
+  # In another locale, the escapes look different.
+  shown <- if (l10n_info()[["UTF-8"]]) "a\\xc1\\x94.test" else "a"
+  expect_length(grep(paste("Domain:", shown), output, fixed = TRUE), 1L)
+})
+
 test_that("counts print without a warning where the decimal mark is a comma", {
   old <- options(OutDec = ",")
   on.exit(options(old))
