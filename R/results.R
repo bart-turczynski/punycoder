@@ -13,11 +13,33 @@
 # A name for console display: control characters escaped, as print() does it, so
 # that a name can't add lines to the output, and cut where it is longer than any
 # host name (#43).
+#
+# encodeString() takes time that grows with the square of a long name outside
+# ASCII, so it gets only the start (#61). No character has more than 4 bytes, so
+# 1,016 bytes hold the 254 characters that decide the cut. substr() would stop
+# on a name that is not valid UTF-8. The byte 0xff after them never shows: R
+# drops the encoding mark, which decides the escapes, from text that is ASCII.
 # @keywords internal
 # @noRd
 .fmt_domain <- function(x) {
-  x <- encodeString(x)
-  if (nchar(x) > 253L) paste(substr(x, 1L, 253L), "... [cut]") else x
+  if (!is.na(x) && nchar(x, "bytes") > 1016L) {
+    start <- rawToChar(c(charToRaw(x)[seq_len(1016L)], as.raw(0xff)))
+    Encoding(start) <- Encoding(x)
+    x <- start
+  }
+  escaped <- encodeString(x)
+  # In a string marked UTF-8, it leaves ASCII in overlong form as it is, and
+  # nchar() stops on that. Without the mark, it reads the bytes in the locale's
+  # encoding, and in UTF-8 it escapes them.
+  if (is.na(nchar(escaped, allowNA = TRUE))) {
+    Encoding(x) <- "unknown"
+    escaped <- encodeString(x)
+  }
+  if (nchar(escaped) > 253L) {
+    paste(substr(escaped, 1L, 253L), "... [cut]")
+  } else {
+    escaped
+  }
 }
 
 # Strict flag recorded on a validation object; NA when the attribute is absent.

@@ -220,6 +220,56 @@ test_that("print method shows control characters escaped and cuts long names", {
   expect_identical(sum(startsWith(output, "Valid:")), 5L)
 })
 
+test_that("printing a very long name takes no longer than its start", {
+  # The whole name was escaped before the cut: 7 s for this one (#61).
+  long <- validate_domain(strrep("\u00fc", 524288))
+  expect_lt(cpu_seconds(output <- capture.output(print(long))), 1)
+  start <- encodeString(strrep("\u00fc", 254))
+  # cat() writes the text in the locale's own way.
+  expect_identical(
+    grep("^Domain", output, value = TRUE),
+    capture.output(cat("Domain:", substr(start, 1L, 253L), "... [cut] \n"))
+  )
+})
+
+test_that("a long name prints as if all of it had been escaped", {
+  whole <- function(x) {
+    x <- encodeString(x)
+    if (nchar(x) > 253L) paste(substr(x, 1L, 253L), "... [cut]") else x
+  }
+  # Characters of 1 to 4 bytes, escapes, and bytes that are not UTF-8. The
+  # letters in front move the place where the start ends inside a character.
+  units <- c("a", "\n", "\u00fc", "\u4e2d", "\U0001f600", "\u200b", "\xfc")
+  for (unit in units) {
+    for (lead in c("", "a", "ab", "abc")) {
+      for (times in c(1, 252, 253, 254, 255, 1016, 1100)) {
+        name <- paste0(lead, strrep(unit, times))
+        Encoding(name) <- "UTF-8"
+        expect_identical(.fmt_domain(name), whole(name))
+      }
+    }
+  }
+  # R drops these marks from a part that is ASCII.
+  ascii_start <- paste0("\n", strrep("a\\", 508), "\xff")
+  for (mark in c("latin1", "bytes")) {
+    for (name in c(strrep("\xfc", 1100), ascii_start)) {
+      Encoding(name) <- mark
+      expect_identical(.fmt_domain(name), whole(name))
+    }
+  }
+  expect_identical(.fmt_domain(NA_character_), "<NA>")
+})
+
+test_that("a name with ASCII in overlong UTF-8 prints escaped", {
+  # encodeString() returns these two bytes as they are, and nchar() stopped.
+  name <- "a\xc1\x94.test"
+  Encoding(name) <- "UTF-8"
+  output <- capture.output(print(validate_domain(name)))
+  # In another locale, the two bytes can be characters.
+  shown <- if (l10n_info()[["UTF-8"]]) "a\\xc1\\x94.test" else "a"
+  expect_length(grep(paste("Domain:", shown), output, fixed = TRUE), 1L)
+})
+
 test_that("counts print without a warning where the decimal mark is a comma", {
   old <- options(OutDec = ",")
   on.exit(options(old))
