@@ -2,6 +2,7 @@
 
 S3method(print,punycoder_validation)
 S3method(print,punycoder_validation_summary)
+S3method(rbind,punycoder_validation_summary)
 S3method(summary,punycoder_validation)
 export(host_normalise)
 export(host_normalize)

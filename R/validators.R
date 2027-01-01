@@ -150,6 +150,11 @@ validate_domain <- function(x, strict = getOption("punycoder.strict", TRUE),
   result <- validate_domain_cpp(text, strict, idna2008)
   # Name what the caller gave, not the byte that stands for a refused one.
   ill_formed <- !validUTF8(text)
-  result$domains[ill_formed] <- x[ill_formed]
+  if (any(ill_formed)) {
+    # In a plain vector, as in .as_utf8().
+    domains <- unclass(text)
+    domains[ill_formed] <- unclass(x)[ill_formed]
+    result$domains <- .with_class_of(domains, x)
+  }
   .new_validation_result(result, strict)
 }

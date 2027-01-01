@@ -169,6 +169,26 @@ summary.punycoder_validation <- function(object, ...) {
   )
 }
 
+# Binds summaries as plain data frames. base's method keeps the attributes of
+# one argument, and drops an argument without rows, so a summary without errors
+# left the counts of another one (#62). A single summary stays as it is.
+# @noRd
+#' @export
+rbind.punycoder_validation_summary <- function(..., deparse.level = 1) {
+  if (...length() == 1L) {
+    return(..1)
+  }
+  args <- lapply(list(...), function(x) {
+    if (inherits(x, "punycoder_validation_summary")) {
+      attributes(x)[c("n", "n_valid", "n_invalid", "strict")] <- NULL
+      class(x) <- setdiff(class(x), "punycoder_validation_summary")
+    }
+    x
+  })
+  # No summary is left, so this can't come back here.
+  do.call(rbind, c(args, deparse.level = deparse.level))
+}
+
 #' Print method for punycoder validation summaries
 #'
 #' @param x A punycoder_validation_summary object, as returned by
@@ -179,8 +199,8 @@ summary.punycoder_validation <- function(object, ...) {
 #' print(summary(validate_domain(c("example.com", "-bad.com"))))
 #' @export
 print.punycoder_validation_summary <- function(x, ...) {
-  # subset(), `[`, head() and rbind() drop the counts, or keep them where they
-  # no longer fit the rows (#43). An invalid domain has one code, so they fit
+  # subset(), `[` and head() drop the counts, or keep them where they no longer
+  # fit the rows (#43). An invalid domain has one code, so they fit
   # when the rows add up.
   if (!isTRUE(sum(x[["n"]]) == attr(x, "n_invalid", exact = TRUE))) {
     print.data.frame(x)

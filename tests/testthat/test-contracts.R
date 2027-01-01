@@ -497,3 +497,48 @@ test_that("predicate UTF-8 gating leaves well-formed input untouched", {
   expect_identical(is_punycode(mixed), c(TRUE, FALSE, FALSE))
   expect_identical(is_idn(mixed), c(FALSE, FALSE, TRUE))
 })
+
+test_that("a class with methods of its own is only read", {
+  method <- function(...) stop("read only")
+  registerS3method("[<-", "punycoder_readonly", method, envir = baseenv())
+  ill_formed <- c("a.test", "\xff.test", "a\xc3.test")
+  Encoding(ill_formed) <- "UTF-8"
+  inputs <- list(
+    "example.org",
+    character(),
+    NA_character_,
+    c(one = "a.test", two = "b\u00fc.test", three = "xn--bcher-kva.test"),
+    latin1_bytes(0x63, 0x61, 0x66, 0xe9, 0x2e, 0x6f, 0x72, 0x67),
+    # Mixed: Latin-1, a byte that is no character, unmarked, and missing.
+    c(a = latin1_bytes(0xe9, 0x2e, 0x64, 0x65),
+      b = latin1_bytes(0x61, 0x81, 0x2e, 0x64, 0x65),
+      c = "\xfc.test", d = NA),
+    ill_formed
+  )
+  calls <- list(
+    host_normalize, is_idn, is_punycode,
+    function(x) puny_encode(x, strict = FALSE),
+    function(x) puny_decode(x, strict = FALSE)
+  )
+  for (x in inputs) {
+    classed <- structure(x, class = "punycoder_readonly")
+    for (f in calls) {
+      expect_identical(
+        suppressWarnings(f(classed)), suppressWarnings(f(x))
+      )
+    }
+    result <- validate_domain(classed)
+    expect_s3_class(result$domains, "punycoder_readonly", exact = TRUE)
+    result$domains <- unclass(result$domains)
+    expect_identical(result, validate_domain(x))
+  }
+})
+
+test_that("validate_domain returns an S4 string as it was given", {
+  for (x in c("a.test", "\xff.test")) {
+    given <- asS4(structure(x, class = "punycoder_s4"))
+    domains <- validate_domain(given)$domains
+    expect_true(isS4(domains))
+    expect_identical(domains, given)
+  }
+})

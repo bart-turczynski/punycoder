@@ -82,6 +82,8 @@
 
 * Printing a validation result gives no warning under `options(OutDec = ",")`, and a part of its summary prints as a plain data frame.
 
+* `rbind()` of validation summaries gives a plain data frame. 1.3.0 could print the total of one of them as that of all.
+
 * No function writes `.Random.seed` into the workspace any more.
 
 * punycoder installs with its in-tree backend where libidn2 is found but can't be used, for example one for another processor type.
