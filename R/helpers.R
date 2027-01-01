@@ -194,10 +194,16 @@
 #' with a byte that stands for no character is rejected too (#30).
 #'
 #' A UTF-8 session needs only the `validUTF8()` test, which is the fast one.
+#'
+#' The elements are replaced in a plain vector, so a method for `[<-` of a class
+#' of the caller's own has no say (#62). The result has that class again.
 #' @param x Character vector
 #' @keywords internal
 #' @noRd
 .as_utf8 <- function(x) {
+  if (is.object(x)) {
+    return(.with_class_of(.as_utf8(unclass(x)), x))
+  }
   encoding <- Encoding(x)
   latin1 <- encoding == "latin1"
   if (any(latin1)) {
@@ -215,6 +221,16 @@
   x[!suspect] <- enc2utf8(x[!suspect])
   x[suspect] <- .native_to_utf8(x[suspect])
   x
+}
+
+#' Give a vector the class of another one, S4 or not
+#' @param text Character vector
+#' @param x The vector that `text` was made from with `unclass()`
+#' @keywords internal
+#' @noRd
+.with_class_of <- function(text, x) {
+  oldClass(text) <- oldClass(x)
+  asS4(text, isS4(x))
 }
 
 #' Translate unmarked non-ASCII text from the session's charset
