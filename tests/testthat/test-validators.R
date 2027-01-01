@@ -296,6 +296,46 @@ test_that("a part of a summary prints as a plain data frame", {
   expect_true("4 domains: 1 valid, 3 invalid" %in% output)
 })
 
+test_that("summaries bound with rbind() are a plain data frame", {
+  bad <- summary(validate_domain("-a.test"))
+  other <- summary(validate_domain(c("b_.test", "-b.test", "c.test")))
+  ok <- summary(validate_domain(c("a.org", "b.org")))
+  bare <- function(x) {
+    data.frame(error_code = x$error_code, n = x$n, stringsAsFactors = FALSE)
+  }
+  plain <- bare(list(error_code = "own", n = 5L))
+
+  # A summary without errors has no rows, so base R keeps nothing of it.
+  cases <- list(
+    list(bad, ok), list(ok, bad), list(ok, ok), list(bad, other),
+    list(bad, ok, other), list(bad, plain), list(plain, bad),
+    list(ok, plain), list(plain, ok), list(plain, bad, ok),
+    list(a = bad, b = other), list(bad, NULL, ok), list(NULL, bad, ok)
+  )
+  for (case in cases) {
+    is_summary <- vapply(case, inherits, NA, "punycoder_validation_summary")
+    expected <- case
+    expected[is_summary] <- lapply(case[is_summary], bare)
+    bound <- do.call(rbind, case)
+    expect_identical(bound, do.call(rbind, expected))
+    expect_identical(attr(bound, "class"), "data.frame")
+  }
+  expect_identical(rbind(bad, ok), bare(bad))
+  expect_identical(rbind(ok, ok), bare(ok))
+  expect_identical(
+    rbind(a = bad, b = other, deparse.level = 0, make.row.names = FALSE,
+          stringsAsFactors = TRUE),
+    rbind(bare(bad), bare(other), make.row.names = FALSE,
+          stringsAsFactors = TRUE)
+  )
+
+  # The counts of a single one are right.
+  for (one in list(bad, ok)) {
+    expect_identical(rbind(one), one)
+    expect_identical(do.call(rbind, list(one)), one)
+  }
+})
+
 test_that("summary() aggregates error codes in descending order", {
   result <- validate_domain(c(
     "example.com", "-bad.com", "-worse.com", "bad_label.com"
